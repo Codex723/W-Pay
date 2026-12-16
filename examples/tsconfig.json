@@ -1,0 +1,21 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "baseUrl": ".",
+    "paths": {
+      "@wpay/sdk": ["../packages/sdk/src/index.ts"],
+      "@wpay/shared": ["../packages/shared/src/index.ts"],
+      "@wpay/types": ["../packages/types/src/index.ts"],
+      "@wpay/config": ["../packages/config/src/index.ts"]
+    }
+  },
+  "include": ["*.ts"]
+}

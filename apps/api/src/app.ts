@@ -95,9 +95,16 @@ export async function createApp(options: { swagger?: boolean } = {}): Promise<IN
       .setTitle("W-Pay API")
       .setDescription(
         "Stellar/Soroban payment gateway API: merchants, payments, invoices, escrow, refunds, " +
-          "subscriptions, settlements, treasury and webhooks. Amounts are i128 stroop strings.",
+          "subscriptions, settlements, treasury and webhooks. Amounts are i128 stroop strings. " +
+          "Developer docs: https://github.com/Win-Pay/W-Pay/blob/main/docs/DEVELOPER_PORTAL.md " +
+          "(quickstart, error catalogue, runnable examples; build the static site with " +
+          "`pnpm docs:build`).",
       )
       .setVersion("0.1.0")
+      .setExternalDoc(
+        "W-Pay developer portal and sandbox walkthrough",
+        "https://github.com/Win-Pay/W-Pay/blob/main/docs/DEVELOPER_PORTAL.md",
+      )
       .addBearerAuth()
       .addApiKey({ type: "apiKey", name: "x-api-key", in: "header" }, "api-key")
       .build();

@@ -1,11 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
-import { ArgumentsHost, BadRequestException, Logger } from "@nestjs/common";
+import {
+  ArgumentsHost,
+  BadRequestException,
+  HttpException,
+  Logger,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { WPayError } from "@wpay/shared";
 import { AllExceptionsFilter } from "./filters";
 
 function hostWithResponse() {
   const response = {
     status: vi.fn().mockReturnThis(),
+    setHeader: vi.fn().mockReturnThis(),
     json: vi.fn().mockReturnThis(),
   };
   const host = {
@@ -37,6 +44,38 @@ describe("AllExceptionsFilter", () => {
       statusCode: 400,
       code: "BAD_REQUEST",
       message: "bad input",
+    });
+  });
+
+  it("maps ServiceUnavailableException to 503 NOT_CONFIGURED", () => {
+    const { host, response } = hostWithResponse();
+    filter.catch(new ServiceUnavailableException("Soroban contracts are not configured"), host);
+    expect(response.status).toHaveBeenCalledWith(503);
+    expect(response.json).toHaveBeenCalledWith({
+      statusCode: 503,
+      code: "NOT_CONFIGURED",
+      message: "Soroban contracts are not configured",
+    });
+  });
+
+  it("sets Retry-After when an HttpException carries retryAfter", () => {
+    const { host, response } = hostWithResponse();
+    const locked = new HttpException(
+      {
+        statusCode: 429,
+        code: "ACCOUNT_LOCKED",
+        message: "too many failed sign-in attempts; try again later",
+        retryAfter: 900,
+      },
+      429,
+    );
+    filter.catch(locked, host);
+    expect(response.status).toHaveBeenCalledWith(429);
+    expect(response.setHeader).toHaveBeenCalledWith("retry-after", "900");
+    expect(response.json).toHaveBeenCalledWith({
+      statusCode: 429,
+      code: "ACCOUNT_LOCKED",
+      message: "too many failed sign-in attempts; try again later",
     });
   });
 

@@ -42,6 +42,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
                 exception.message,
               details: (payload as { details?: unknown }).details,
             };
+      const retryAfter =
+        typeof payload === "object" && payload !== null
+          ? (payload as { retryAfter?: unknown }).retryAfter
+          : undefined;
+      if (typeof retryAfter === "number" && Number.isFinite(retryAfter) && retryAfter > 0) {
+        response.setHeader("retry-after", String(Math.ceil(retryAfter)));
+      }
       response.status(status).json(body);
       return;
     }
@@ -89,6 +96,8 @@ function defaultCode(status: number): string {
       return "RATE_LIMITED";
     case 502:
       return "BAD_GATEWAY";
+    case 503:
+      return "NOT_CONFIGURED";
     default:
       return "INTERNAL";
   }
