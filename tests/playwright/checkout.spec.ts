@@ -2,8 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 const API = "http://localhost:4100";
 const INVOICE_NUMBER = "INV-PLAYWRIGHT-1";
+const PENDING_KEY = `wpay.checkout.pending.${INVOICE_NUMBER}`;
 const WALLET = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const TX_HASH = "a".repeat(64);
+const INTENT_XDR =
+  "AAAAAgAAAAA8LDSl/jWu0rc/zJ5YARuWkZbUbq0X449WXJtNri270gAAAGQAAAAAAAAAAgAAAAEAAAAAAAAAAAAAAABrDUmAAAAAAAAAAAEAAAAAAAAACwAAAAAAAAACAAAAAAAAAAA=";
 
 const openInvoice = {
   id: "inv_playwright",
@@ -29,6 +32,45 @@ const openInvoice = {
   createdAt: new Date().toISOString(),
 };
 
+function paidInvoice(txHash: string) {
+  return {
+    ...openInvoice,
+    status: "PAID",
+    paidAt: new Date().toISOString(),
+    txHash,
+  };
+}
+
+function intentBody() {
+  return {
+    xdr: INTENT_XDR,
+    networkPassphrase: "Test SDF Network ; September 2015",
+    contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4",
+    method: "create_payment",
+    description: "Pay merchant through PaymentRouter",
+  };
+}
+
+async function installWallet(page: Page, address = WALLET): Promise<void> {
+  await page.addInitScript(({ wallet }) => {
+    const scope = window as unknown as { freighter: unknown; __wpaySignCalls: number };
+    scope.__wpaySignCalls = 0;
+    scope.freighter = {
+      getAddress: async () => ({ address: wallet }),
+      signTransaction: async (xdr: string) => {
+        scope.__wpaySignCalls += 1;
+        return { signedTxXdr: xdr };
+      },
+    };
+  }, { wallet: address });
+}
+
+async function signCalls(page: Page): Promise<number> {
+  return page.evaluate(
+    () => (window as unknown as { __wpaySignCalls?: number }).__wpaySignCalls ?? 0,
+  );
+}
+
 async function mockApi(page: Page, submitStatus: "SUCCESS" | "FAILED" = "SUCCESS") {
   let submissions = 0;
   await page.route(`${API}/v1/invoices/public/${INVOICE_NUMBER}`, (route) =>
@@ -38,13 +80,7 @@ async function mockApi(page: Page, submitStatus: "SUCCESS" | "FAILED" = "SUCCESS
     route.fulfill({
       status: 201,
       contentType: "application/json",
-      body: JSON.stringify({
-        xdr: "AAAAAgAAAAA8LDSl/jWu0rc/zJ5YARuWkZbUbq0X449WXJtNri270gAAAGQAAAAAAAAAAgAAAAEAAAAAAAAAAAAAAABrDUmAAAAAAAAAAAEAAAAAAAAACwAAAAAAAAACAAAAAAAAAAA=",
-        networkPassphrase: "Test SDF Network ; September 2015",
-        contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4",
-        method: "create_payment",
-        description: "Pay merchant through PaymentRouter",
-      }),
+      body: JSON.stringify(intentBody()),
     }),
   );
   await page.route(`${API}/v1/transactions/submit`, async (route) => {
@@ -113,6 +149,7 @@ test("connects, signs, submits once and shows the confirmed transaction", async 
     `https://stellar.expert/explorer/testnet/tx/${TX_HASH}`,
   );
   expect(requests.submissions()).toBe(1);
+  expect(await page.evaluate((key) => window.localStorage.getItem(key), PENDING_KEY)).toBeNull();
 });
 
 test("surfaces a failed network submission and does not mark the invoice paid", async ({ page }) => {
@@ -132,6 +169,204 @@ test("surfaces a failed network submission and does not mark the invoice paid", 
   await expect(page.getByText(/transaction failed/i)).toBeVisible();
   await expect(page.getByText("PAID", { exact: true })).toHaveCount(0);
   expect(requests.submissions()).toBe(1);
+  expect(await page.evaluate((key) => window.localStorage.getItem(key), PENDING_KEY)).toBeNull();
+});
+
+test("preserves an ambiguous submission hash and retries confirmation without re-signing", async ({ page }) => {
+  let intents = 0;
+  let submissions = 0;
+  let confirmations = 0;
+  let allowConfirm = false;
+  let confirmedHash = "";
+  await page.route(`${API}/v1/invoices/public/${INVOICE_NUMBER}`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(openInvoice),
+    }),
+  );
+  await page.route(`${API}/v1/invoices/public/${INVOICE_NUMBER}/intent`, (route) => {
+    intents += 1;
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify(intentBody()),
+    });
+  });
+  await page.route(`${API}/v1/transactions/submit`, (route) => {
+    submissions += 1;
+    return route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        statusCode: 503,
+        code: "SERVICE_UNAVAILABLE",
+        message: "upstream unavailable",
+      }),
+    });
+  });
+  await page.route(`${API}/v1/invoices/public/${INVOICE_NUMBER}/confirm`, (route) => {
+    if (!allowConfirm) {
+      return route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          statusCode: 503,
+          code: "SERVICE_UNAVAILABLE",
+          message: "not ready",
+        }),
+      });
+    }
+    confirmations += 1;
+    const body = route.request().postDataJSON() as { txHash: string };
+    confirmedHash = body.txHash;
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify(paidInvoice(body.txHash)),
+    });
+  });
+  await installWallet(page);
+
+  await page.goto("/");
+  await page.getByLabel("Invoice number").fill(INVOICE_NUMBER);
+  await page.getByRole("button", { name: "Find invoice" }).click();
+  await page.getByRole("button", { name: "Connect wallet" }).click();
+  await page.getByRole("button", { name: "Pay invoice" }).click();
+
+  await expect(page.getByText(/submission status is unknown/i)).toBeVisible();
+  await expect(page.getByText(/Confirming payment on chain\./)).toBeVisible();
+  const stored = await page.evaluate((key) => window.localStorage.getItem(key), PENDING_KEY);
+  expect(stored).not.toBeNull();
+  const pending = JSON.parse(stored!) as {
+    invoiceNumber: string;
+    txHash: string;
+    submittedAt: number;
+  };
+  expect(pending.invoiceNumber).toBe(INVOICE_NUMBER);
+  expect(pending.txHash).toMatch(/^[0-9a-f]{64}$/);
+  expect(pending.submittedAt).toBeLessThanOrEqual(Date.now());
+  await expect(page.getByText(pending.txHash, { exact: true })).toBeVisible();
+  expect(intents).toBe(1);
+  expect(submissions).toBe(1);
+  expect(await signCalls(page)).toBe(1);
+
+  allowConfirm = true;
+  await page.getByRole("button", { name: "Retry confirmation" }).click();
+  await expect(page.getByText(`Payment confirmed on chain: ${pending.txHash}`)).toBeVisible();
+  await expect(page.getByText("PAID", { exact: true })).toBeVisible();
+  expect(confirmedHash).toBe(pending.txHash);
+  expect(confirmations).toBeGreaterThanOrEqual(1);
+  expect(intents).toBe(1);
+  expect(submissions).toBe(1);
+  expect(await signCalls(page)).toBe(1);
+  expect(await page.evaluate((key) => window.localStorage.getItem(key), PENDING_KEY)).toBeNull();
+});
+
+test("restores a pending confirmation after reload and confirms without a wallet", async ({ page }) => {
+  let intents = 0;
+  let submissions = 0;
+  let confirmations = 0;
+  let allowConfirm = false;
+  await page.route(`${API}/v1/invoices/public/${INVOICE_NUMBER}`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(openInvoice),
+    }),
+  );
+  await page.route(`${API}/v1/invoices/public/${INVOICE_NUMBER}/intent`, (route) => {
+    intents += 1;
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify(intentBody()),
+    });
+  });
+  await page.route(`${API}/v1/transactions/submit`, (route) => {
+    submissions += 1;
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ hash: TX_HASH, status: "PENDING", ledger: 123 }),
+    });
+  });
+  await page.route(`${API}/v1/invoices/public/${INVOICE_NUMBER}/confirm`, (route) => {
+    if (!allowConfirm) {
+      return route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          statusCode: 503,
+          code: "SERVICE_UNAVAILABLE",
+          message: "not ready",
+        }),
+      });
+    }
+    confirmations += 1;
+    const body = route.request().postDataJSON() as { txHash: string };
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify(paidInvoice(body.txHash)),
+    });
+  });
+  await installWallet(page);
+
+  await page.goto(`/?invoice=${INVOICE_NUMBER}`);
+  await expect(page.getByRole("button", { name: "Pay invoice" })).toBeVisible();
+  await page.getByRole("button", { name: "Connect wallet" }).click();
+  await page.getByRole("button", { name: "Pay invoice" }).click();
+
+  await expect(page.getByText(/transaction is pending/i)).toBeVisible();
+  await expect(page.getByText(/Confirming payment on chain\./)).toBeVisible();
+  expect(await page.evaluate((key) => window.localStorage.getItem(key), PENDING_KEY)).toContain(
+    TX_HASH,
+  );
+  expect(intents).toBe(1);
+  expect(submissions).toBe(1);
+  expect(await signCalls(page)).toBe(1);
+
+  await page.reload();
+  await expect(page.getByText(/Confirming payment on chain\./)).toBeVisible();
+  await expect(page.getByText(TX_HASH, { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay invoice" })).toBeDisabled();
+  expect(await signCalls(page)).toBe(0);
+
+  allowConfirm = true;
+  await expect(page.getByText(`Payment confirmed on chain: ${TX_HASH}`)).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("PAID", { exact: true })).toBeVisible();
+  expect(confirmations).toBeGreaterThanOrEqual(1);
+  expect(intents).toBe(1);
+  expect(submissions).toBe(1);
+  expect(await signCalls(page)).toBe(0);
+  expect(await page.evaluate((key) => window.localStorage.getItem(key), PENDING_KEY)).toBeNull();
+});
+
+test("polls an open invoice and updates to paid without manual refresh", async ({ page }) => {
+  let publicRequests = 0;
+  await page.route(`${API}/v1/invoices/public/${INVOICE_NUMBER}`, (route) => {
+    publicRequests += 1;
+    const body = publicRequests === 1 ? openInvoice : paidInvoice(TX_HASH);
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
+
+  await page.goto("/");
+  await page.getByLabel("Invoice number").fill(INVOICE_NUMBER);
+  await page.getByRole("button", { name: "Find invoice" }).click();
+  await expect(page.getByRole("button", { name: "Pay invoice" })).toBeVisible();
+  await expect(page.getByText(`Payment confirmed on chain: ${TX_HASH}`)).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("PAID", { exact: true })).toBeVisible();
+  await expect(page.getByText("Payment receipt")).toBeVisible();
+  expect(publicRequests).toBeGreaterThanOrEqual(2);
 });
 
 test("serves a separate landing page without replacing checkout", async ({ page }) => {
