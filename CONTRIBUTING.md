@@ -8,6 +8,7 @@ See [docs/INSTALL.md](docs/INSTALL.md). Required before a pull request:
 pnpm typecheck
 pnpm test
 pnpm lint
+pnpm docs:links
 pnpm contracts:test
 pnpm contracts:build
 cargo fmt --all --manifest-path packages/contracts/Cargo.toml -- --check
@@ -37,6 +38,20 @@ Describe in the PR what you ran; do not claim checks you did not run.
   mood.
 - One logical change per PR; keep generated files (`dist/`, `target/`) out.
 - Update docs when behaviour, configuration or endpoints change.
+- Add a changelog entry for user/operator-facing changes as described above.
+
+## Changelog and release notes
+
+User-visible and operator-visible changes need an entry under
+`## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md). This includes API/SDK
+behavior, contract semantics, migrations, environment variables, security fixes
+and deployment tooling. Use the Keep a Changelog headings (`Added`, `Changed`,
+`Fixed`, `Security`, `Deprecated`, `Removed`), label breaking changes and list
+required operator actions (migration names, contract rebuild/redeploy/upgrade,
+new environment variables and rollout order). Documentation-only, test-only or
+CI-only changes do not need an entry; say why in the PR. See
+[docs/RELEASING.md](docs/RELEASING.md) for the full versioning, release-record
+and hosted-notes policy. Run `pnpm docs:links` to check local links and anchors.
 
 ## Contract changes
 
@@ -45,7 +60,15 @@ Contract changes are high risk. Include:
 1. the invariant being preserved or changed;
 2. the storage/migration impact (Soroban storage is not automatically migrated);
 3. the event changes and indexer impact;
-4. an upgrade plan (wasm hash, delay, rollback).
+4. an upgrade plan (wasm hash, delay, rollback);
+5. the deployment record update (`deployments/`, new dated file when a contract
+   id changes) and required `CONTRACT_*_ID` changes, following
+   [docs/RELEASING.md](docs/RELEASING.md#contract-compatibility-policy).
+
+Schema changes follow
+[docs/RELEASING.md](docs/RELEASING.md#migration-compatibility-policy): include
+a generated migration tested against existing data and never edit an applied
+migration.
 
 ## Where to start
 

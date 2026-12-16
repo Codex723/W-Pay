@@ -14,8 +14,11 @@
 pnpm typecheck
 pnpm test
 pnpm lint
+pnpm docs:links
 ```
 
+- [ ] Changelog: added an entry under `[Unreleased]` in `CHANGELOG.md` for user/operator-facing changes, or explained why none is needed (docs/tests/CI-only)
+- [ ] Release compatibility: migration, contract redeploy/upgrade, env-var and rollout requirements are called out per `docs/RELEASING.md`
 - [ ] Contract changes: `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo build --target wasm32v1-none --release`
 - [ ] Schema changes: migration included and tested against a database with existing data
 - [ ] API route/config/event changes: docs updated (`docs/API.md`, `docs/ENVIRONMENT.md`, `docs/INDEXER.md`, `docs/SETTLEMENT.md` as applicable)
