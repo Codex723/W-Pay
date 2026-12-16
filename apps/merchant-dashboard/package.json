@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "next build",
+    "build": "next build && node ../../scripts/check-bundle-budget.mjs --app merchant-dashboard",
     "dev": "next dev -p 3001",
     "start": "next start -p 3001",
     "typecheck": "tsc -p tsconfig.json --noEmit",

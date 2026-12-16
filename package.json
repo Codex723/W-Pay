@@ -13,7 +13,10 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:scripts": "node --test scripts/lib/*.test.mjs",
-    "docs:links": "node scripts/check-doc-links.mjs",
+    "docs:check": "node scripts/docs/check.mjs",
+    "docs:build": "node scripts/docs/build.mjs",
+    "examples:typecheck": "tsc -p examples/tsconfig.json",
+    "examples:build": "node scripts/build-examples.mjs",
     "clean": "turbo run clean",
     "contracts:build": "bash scripts/build-contracts.sh",
     "contracts:test": "cargo test --manifest-path packages/contracts/Cargo.toml",
@@ -28,9 +31,11 @@
     "test:e2e:freighter": "playwright test -c playwright.freighter.config.ts",
     "seed:freighter": "node scripts/seed-freighter-e2e.mjs",
     "measure:testnet": "NODE_PATH=apps/api/node_modules node scripts/measure-testnet-resources.cjs",
-    "verify:testnet": "NODE_PATH=apps/api/node_modules node scripts/verify-testnet-deployments.cjs"
+    "verify:testnet": "NODE_PATH=apps/api/node_modules node scripts/verify-testnet-deployments.cjs",
+    "check:bundle": "node scripts/check-bundle-budget.mjs --all"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.0",
     "@prisma/client": "6.19.3",
     "@swc/core": "1.16.22",

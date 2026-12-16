@@ -22,11 +22,16 @@
   color: var(--wp-muted);
   cursor: pointer;
   font-size: 14px;
+  min-height: 44px;
 }
 .dash-tab[data-active="true"] {
   background: var(--wp-surface-2);
   color: var(--wp-text);
   border-color: var(--wp-primary);
+}
+.dash-tab:focus-visible {
+  outline: 2px solid var(--wp-primary);
+  outline-offset: 2px;
 }
 .dash-login {
   max-width: 420px;

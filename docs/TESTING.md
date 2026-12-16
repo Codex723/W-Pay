@@ -87,8 +87,9 @@ pnpm exec playwright install --with-deps chromium
 pnpm test:browser
 ```
 
-Nine Chromium tests run in three projects, each against its own Next dev server
-built once by `tests/playwright/prepare.mjs`:
+Fourteen Chromium tests run in four projects, each against its own dev server
+built once by `tests/playwright/prepare.mjs` (mobile PWA and extension popup
+servers are used by the accessibility project):
 
 - **checkout** (5): the customer app with a mocked Freighter provider and mocked
   API routes. A missing wallet is reported instead of paying, merchant details
@@ -102,11 +103,17 @@ built once by `tests/playwright/prepare.mjs`:
   sign-in shows an error instead of an empty dashboard.
 - **admin** (2): signs in, shows health and indexer failure counts; a `USER`
   account is refused operator access.
+- **a11y** (5): axe checks (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, failing
+  on serious/critical with no allowlist) plus keyboard-only and touch-target
+  tests for checkout, the merchant and admin dashboards (all tabs), the mobile
+  PWA and the extension popup. See [ACCESSIBILITY.md](ACCESSIBILITY.md) for the
+  covered states, contrast audit and manual screen-reader checklist.
 
-Measured 2026-11-22: 9 passed (2.1 min, Playwright 1.65 with the cached
+Measured 2026-12-16: 14 passed (2.2 min, Playwright 1.65 with the cached
 Chromium build). The CI `browser` job runs the same suite. These tests exercise
 the UI and wallet adapter contract; they do not load the real Freighter
-extension or submit to Testnet.
+extension or submit to Testnet. Real screen-reader (VoiceOver/NVDA) smoke tests
+are still manual and have not been run in this environment.
 
 ### Full-stack browser E2E
 

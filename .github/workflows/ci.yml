@@ -98,8 +98,12 @@ jobs:
           for script in scripts/*.sh; do bash -n "$script"; done
       - name: PostgreSQL URL regression tests
         run: pnpm test:scripts
-      - name: Documentation links
-        run: pnpm docs:links
+      - name: Developer docs and examples
+        run: |
+          pnpm docs:check
+          pnpm docs:build
+          pnpm examples:typecheck
+          pnpm examples:build
       - name: Prisma generate and migrate
         run: |
           pnpm db:generate

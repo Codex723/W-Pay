@@ -1,4 +1,12 @@
-import type { CSSProperties, ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useId,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 type Variant = "primary" | "secondary" | "danger";
 type BadgeTone = "neutral" | "success" | "warning" | "danger";
@@ -23,6 +31,7 @@ export function Button(props: {
       className={classes.join(" ")}
       onClick={props.onClick}
       disabled={props.disabled || props.loading}
+      aria-busy={props.loading || undefined}
       style={props.style}
     >
       {props.loading ? <span className="wp-spinner" aria-hidden /> : null}
@@ -47,13 +56,37 @@ export function Field(props: {
   error?: string;
   hint?: string;
 }): ReactNode {
+  const generatedId = useId();
+  const hintId = props.hint ? `${generatedId}-hint` : undefined;
+  const errorId = props.error ? `${generatedId}-error` : undefined;
+  const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
+  let controlId = generatedId;
+  let control = props.children;
+  if (isValidElement<{ id?: string; describedBy?: string; invalid?: boolean }>(control)) {
+    controlId = control.props.id ?? generatedId;
+    control = cloneElement(control, {
+      id: controlId,
+      describedBy: [control.props.describedBy, describedBy].filter(Boolean).join(" ") || undefined,
+      invalid: Boolean(props.error) || control.props.invalid,
+    });
+  }
   return (
-    <label className="wp-field">
-      <span className="wp-label">{props.label}</span>
-      {props.children}
-      {props.hint ? <span className="wp-muted">{props.hint}</span> : null}
-      {props.error ? <span className="wp-error-text">{props.error}</span> : null}
-    </label>
+    <div className="wp-field">
+      <label className="wp-label" htmlFor={controlId}>
+        {props.label}
+      </label>
+      {control}
+      {props.hint ? (
+        <span id={hintId} className="wp-muted">
+          {props.hint}
+        </span>
+      ) : null}
+      {props.error ? (
+        <span id={errorId} className="wp-error-text" role="alert">
+          {props.error}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -68,9 +101,14 @@ export function Input(props: {
   step?: string;
   disabled?: boolean;
   name?: string;
+  id?: string;
+  describedBy?: string;
+  invalid?: boolean;
+  ariaLabel?: string;
 }): ReactNode {
   return (
     <input
+      id={props.id}
       className="wp-input"
       value={props.value}
       onChange={(event) => props.onChange(event.target.value)}
@@ -82,6 +120,9 @@ export function Input(props: {
       step={props.step}
       disabled={props.disabled}
       name={props.name}
+      aria-describedby={props.describedBy}
+      aria-invalid={props.invalid || undefined}
+      aria-label={props.ariaLabel}
     />
   );
 }
@@ -91,14 +132,24 @@ export function Textarea(props: {
   onChange: (value: string) => void;
   placeholder?: string;
   rows?: number;
+  required?: boolean;
+  id?: string;
+  describedBy?: string;
+  invalid?: boolean;
+  ariaLabel?: string;
 }): ReactNode {
   return (
     <textarea
+      id={props.id}
       className="wp-textarea"
       value={props.value}
       onChange={(event) => props.onChange(event.target.value)}
       placeholder={props.placeholder}
       rows={props.rows ?? 3}
+      required={props.required}
+      aria-describedby={props.describedBy}
+      aria-invalid={props.invalid || undefined}
+      aria-label={props.ariaLabel}
     />
   );
 }
@@ -108,12 +159,18 @@ export function Select(props: {
   onChange: (value: string) => void;
   options: Array<{ value: string; label: string }>;
   ariaLabel?: string;
+  id?: string;
+  describedBy?: string;
+  invalid?: boolean;
 }): ReactNode {
   return (
     <select
+      id={props.id}
       className="wp-select"
       value={props.value}
       aria-label={props.ariaLabel}
+      aria-describedby={props.describedBy}
+      aria-invalid={props.invalid || undefined}
       onChange={(event) => props.onChange(event.target.value)}
     >
       {props.options.map((option) => (
@@ -301,7 +358,11 @@ export function PaginationControls(props: {
 }
 
 export function Spinner(): ReactNode {
-  return <span className="wp-spinner" aria-label="loading" />;
+  return (
+    <span className="wp-spinner" role="status">
+      <span className="wp-sr-only">Loading</span>
+    </span>
+  );
 }
 
 export function PageHeader(props: {
@@ -372,5 +433,78 @@ export function Brand(): ReactNode {
         W<span className="wp-brand-accent">Pay</span>
       </span>
     </span>
+  );
+}
+
+export interface TabOption<T extends string> {
+  id: T;
+  label: string;
+}
+
+/** WAI-ARIA tabs with roving tabindex and Arrow/Home/End keyboard support. */
+export function Tabs<T extends string>(props: {
+  label: string;
+  tabs: Array<TabOption<T>>;
+  value: T;
+  onChange: (value: T) => void;
+  idPrefix: string;
+  className?: string;
+  tabClassName?: string;
+  children: ReactNode;
+}): ReactNode {
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (index + 1) % props.tabs.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (index - 1 + props.tabs.length) % props.tabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = props.tabs.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const next = props.tabs[nextIndex];
+    if (!next) return;
+    props.onChange(next.id);
+    tabRefs.current[next.id]?.focus();
+  }
+
+  return (
+    <>
+      <div className={props.className ?? "wp-tabs"} role="tablist" aria-label={props.label}>
+        {props.tabs.map((tab, index) => (
+          <button
+            key={tab.id}
+            ref={(node) => {
+              tabRefs.current[tab.id] = node;
+            }}
+            id={`${props.idPrefix}-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={props.value === tab.id}
+            aria-controls={`${props.idPrefix}-panel-${tab.id}`}
+            tabIndex={props.value === tab.id ? 0 : -1}
+            className={props.tabClassName ?? "wp-tab"}
+            data-active={props.value === tab.id}
+            onClick={() => props.onChange(tab.id)}
+            onKeyDown={(event) => handleKeyDown(event, index)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      <div
+        role="tabpanel"
+        id={`${props.idPrefix}-panel-${props.value}`}
+        aria-labelledby={`${props.idPrefix}-tab-${props.value}`}
+        tabIndex={0}
+      >
+        {props.children}
+      </div>
+    </>
   );
 }

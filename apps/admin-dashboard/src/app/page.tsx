@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import type {
   AdminMerchantRecord,
@@ -15,13 +16,11 @@ import {
   Brand,
   Button,
   Card,
-  EmptyState,
-  Field,
-  Input,
   PageHeader,
   PaginationControls,
   Spinner,
   Stat,
+  Tabs,
   Textarea,
   statusTone,
 } from "@wpay/ui";
@@ -82,6 +81,14 @@ interface SettlementRow {
 }
 
 type Tab = "merchants" | "audit" | "indexer" | "treasury" | "settlements";
+
+const ADMIN_TABS: Array<{ id: Tab; label: string }> = [
+  { id: "merchants", label: "Merchants" },
+  { id: "audit", label: "Audit" },
+  { id: "indexer", label: "Indexer" },
+  { id: "treasury", label: "Treasury" },
+  { id: "settlements", label: "Settlements" },
+];
 
 interface PendingIntent {
   intent: TransactionIntent;
@@ -183,7 +190,10 @@ export default function AdminDashboard(): React.ReactElement {
           <div className="wp-row">
             <Badge tone="danger">ADMIN</Badge>
             <span className="wp-muted">{session.user?.email}</span>
-            <Button small variant="secondary" onClick={session.logout}>
+            <Button small variant="secondary" onClick={() => {
+              clearPanelState();
+              session.logout();
+            }}>
               Sign out
             </Button>
           </div>
@@ -236,22 +246,24 @@ export default function AdminDashboard(): React.ReactElement {
 
         {pending ? (
           <div style={{ marginBottom: 20 }}>
-            <IntentSigner
-              api={session.api}
-              intent={pending.intent}
-              description={pending.description}
-              onSigned={(hash) => {
-                setNotice(`${pending.description} confirmed on chain: ${hash}`);
-                setPending(null);
-                void pending.after?.();
-              }}
-              onDismiss={() => setPending(null)}
-            />
+            <LazyPanel active>
+              <IntentSignerPanel
+                api={session.api}
+                intent={pending.intent}
+                description={pending.description}
+                onSigned={(hash) => {
+                  setNotice(`${pending.description} confirmed on chain: ${hash}`);
+                  setPending(null);
+                  void pending.after?.();
+                }}
+                onDismiss={() => setPending(null)}
+              />
+            </LazyPanel>
           </div>
         ) : null}
 
         <div className="admin-tabs" role="tablist" aria-label="Admin sections">
-          {(["merchants", "audit", "indexer", "treasury", "settlements"] as Tab[]).map((entry) => (
+          {ADMIN_TABS.map((entry) => (
             <button
               key={entry}
               role="tab"
@@ -268,8 +280,6 @@ export default function AdminDashboard(): React.ReactElement {
         {tab === "merchants" ? (
           <Merchants api={session.api} onIntent={queueIntent} onError={setError} onNotice={setNotice} />
         ) : null}
-        {tab === "audit" ? <AuditLogs api={session.api} /> : null}
-        {tab === "indexer" ? <IndexerPanel api={session.api} /> : null}
         {tab === "treasury" ? (
           <TreasuryPanel
             api={session.api}
@@ -551,11 +561,12 @@ function IndexerPanel({ api }: { api: WPayApi }): React.ReactElement {
         </div>
         {status && status.checkpoints.length > 0 ? (
           <table className="wp-table" style={{ marginTop: 16 }}>
+  <caption className="wp-sr-only">Indexer checkpoints ({status.checkpoints.length} rows)</caption>
             <thead>
               <tr>
-                <th>Contract</th>
-                <th>Last ledger</th>
-                <th>Updated</th>
+                <th scope="col">Contract</th>
+                <th scope="col">Last ledger</th>
+                <th scope="col">Updated</th>
               </tr>
             </thead>
             <tbody>
@@ -578,14 +589,15 @@ function IndexerPanel({ api }: { api: WPayApi }): React.ReactElement {
           <EmptyState title="No failures" description="All observed events were ingested." />
         ) : (
           <table className="wp-table">
+  <caption className="wp-sr-only">Unresolved indexer events ({failures.length} rows)</caption>
             <thead>
               <tr>
-                <th>Contract</th>
-                <th>Ledger</th>
-                <th>Kind</th>
-                <th>Reason</th>
-                <th>Attempts</th>
-                <th />
+                <th scope="col">Contract</th>
+                <th scope="col">Ledger</th>
+                <th scope="col">Kind</th>
+                <th scope="col">Reason</th>
+                <th scope="col">Attempts</th>
+                <th scope="col"><span className="wp-sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -677,7 +689,9 @@ function TreasuryPanel({
             </div>
           </div>
         ) : (
-          <p className="wp-muted">Loading treasury state…</p>
+          <p className="wp-muted" role="status">
+            Loading treasury state…
+          </p>
         )}
       </Card>
 
@@ -924,6 +938,7 @@ function SettlementsPanel({
           <EmptyState title="No settlement windows" />
         ) : (
           <table className="wp-table">
+  <caption className="wp-sr-only">Settlement windows ({items.length} rows)</caption>
             <thead>
               <tr>
                 <th>Asset</th>
@@ -958,6 +973,7 @@ function SettlementsPanel({
                             setLinkValues((current) => ({ ...current, [row.id]: value }))
                           }
                           placeholder="window id"
+                          ariaLabel={`On-chain window id for settlement ${row.id}`}
                         />
                         <Button small variant="secondary" onClick={() => void link(row.id)}>
                           Link
@@ -1106,7 +1122,8 @@ function Login({ session }: { session: ReturnType<typeof useSession> }): React.R
   }
 
   return (
-    <div className="admin-login">
+    <main className="admin-login">
+      <h1 className="wp-sr-only">Operator sign in</h1>
       <div style={{ marginBottom: 20 }}>
         <Brand />
       </div>
@@ -1115,10 +1132,9 @@ function Login({ session }: { session: ReturnType<typeof useSession> }): React.R
           <Field label="Email">
             <Input value={email} onChange={setEmail} type="email" required />
           </Field>
-          <Field label="Password">
+          <Field label="Password" error={error ?? undefined}>
             <Input value={password} onChange={setPassword} type="password" required />
           </Field>
-          {error ? <Alert tone="error">{error}</Alert> : null}
           <Button type="submit" loading={busy}>
             Sign in
           </Button>
@@ -1127,6 +1143,6 @@ function Login({ session }: { session: ReturnType<typeof useSession> }): React.R
           </Button>
         </form>
       </Card>
-    </div>
+    </main>
   );
 }

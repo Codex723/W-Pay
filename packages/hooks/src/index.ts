@@ -2,6 +2,7 @@
 
 /**
  * React hooks shared by the dashboard applications.
+ * Modules are re-exported separately so bundlers can tree-shake unused code.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WPayApi } from "@wpay/sdk";

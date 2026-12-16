@@ -21,11 +21,16 @@
   color: var(--wp-muted);
   cursor: pointer;
   font-size: 14px;
+  min-height: 44px;
 }
 .admin-tab[data-active="true"] {
   background: var(--wp-surface-2);
   color: var(--wp-text);
   border-color: var(--wp-primary);
+}
+.admin-tab:focus-visible {
+  outline: 2px solid var(--wp-primary);
+  outline-offset: 2px;
 }
 .admin-grid {
   display: grid;
