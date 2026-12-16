@@ -1,6 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { PrismaService } from "./prisma.service";
-import type { AuthUser } from "./common";
+import { clampPageSize } from "@wpay/config";
+import { encodeCursor } from "@wpay/shared";
+import { pageCursor, type AuthUser } from "./common";
 
 /** Append-only audit trail. Failures must never break the request itself. */
 @Injectable()
@@ -34,29 +36,31 @@ export class AuditService {
     }
   }
 
-  async list(query: { limit?: number; action?: string; entity?: string }) {
-    const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+  async list(query: { limit?: number; action?: string; entity?: string; cursor?: string }) {
+    const limit = clampPageSize(query.limit);
     const rows = await this.prisma.auditLog.findMany({
       where: {
         ...(query.action ? { action: query.action } : {}),
         ...(query.entity ? { entity: query.entity } : {}),
       },
-      orderBy: { createdAt: "desc" },
-      take: limit,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+      ...pageCursor(query.cursor),
     });
+    const items = rows.slice(0, limit).map((row) => ({
+      id: row.id,
+      actorId: row.actorId,
+      actorAddress: row.actorAddress,
+      action: row.action,
+      entity: row.entity,
+      entityId: row.entityId,
+      metadata: row.metadata,
+      ip: row.ip,
+      createdAt: row.createdAt.toISOString(),
+    }));
     return {
-      items: rows.map((row) => ({
-        id: row.id,
-        actorId: row.actorId,
-        actorAddress: row.actorAddress,
-        action: row.action,
-        entity: row.entity,
-        entityId: row.entityId,
-        metadata: row.metadata,
-        ip: row.ip,
-        createdAt: row.createdAt.toISOString(),
-      })),
-      nextCursor: null,
+      items,
+      nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null,
     };
   }
 }

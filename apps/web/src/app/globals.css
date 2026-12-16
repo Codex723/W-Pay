@@ -234,10 +234,11 @@
   padding: 11px 18px;
   border-radius: var(--wp-radius-sm);
   border: 1px solid transparent;
-  background: var(--wp-primary);
+  background: var(--wp-primary-strong);
   color: #fff;
   font-weight: 600;
   font-size: 14px;
+  min-height: 44px;
 }
 .landing-cta a.secondary {
   background: transparent;
@@ -246,7 +247,7 @@
 }
 .landing-cta a:hover {
   text-decoration: none;
-  background: var(--wp-primary-strong);
+  background: #315ecb;
 }
 .landing-cta a.secondary:hover {
   background: var(--wp-surface-2);

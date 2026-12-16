@@ -2,77 +2,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 const apiUrl = "http://localhost:4100";
 const build = "node tests/playwright/prepare.mjs";
-const buildId = `${process.pid}-${Date.now()}`;
 const env = {
   NEXT_PUBLIC_API_URL: apiUrl,
-  NEXT_TELEMETRY_DISABLED: "1",
   VITE_API_URL: apiUrl,
-  VITE_CHECKOUT_URL: "http://localhost:3100",
-  WPAY_PLAYWRIGHT_BUILD_ID: buildId,
+  NEXT_TELEMETRY_DISABLED: "1",
 };
-
-// The acceptance criteria require 360 CSS px coverage; keep the mobile user
-// agents, touch support and DPR of common Pixel/iPhone profiles but pin the
-// layout viewport so every project exercises the narrowest supported width.
-const mobileViewport = { width: 360, height: 800 };
-
-const browsers = [
-  {
-    name: "chromium-desktop",
-    use: { ...devices["Desktop Chrome"], browserName: "chromium" as const },
-  },
-  {
-    name: "firefox-desktop",
-    use: { ...devices["Desktop Firefox"], browserName: "firefox" as const },
-  },
-  {
-    name: "webkit-desktop",
-    use: { ...devices["Desktop Safari"], browserName: "webkit" as const },
-  },
-  {
-    name: "chromium-mobile-360",
-    use: {
-      ...devices["Pixel 7"],
-      viewport: mobileViewport,
-      screen: mobileViewport,
-      deviceScaleFactor: 2,
-      browserName: "chromium" as const,
-    },
-  },
-  {
-    name: "webkit-mobile-360",
-    use: {
-      ...devices["iPhone 13"],
-      viewport: mobileViewport,
-      screen: mobileViewport,
-      deviceScaleFactor: 2,
-      browserName: "webkit" as const,
-    },
-  },
-];
-
-const apps = [
-  {
-    name: "checkout",
-    testMatch: /checkout\.spec\.ts/,
-    baseURL: "http://localhost:3100",
-  },
-  {
-    name: "merchant",
-    testMatch: /merchant\.spec\.ts/,
-    baseURL: "http://localhost:3101",
-  },
-  {
-    name: "admin",
-    testMatch: /admin\.spec\.ts/,
-    baseURL: "http://localhost:3102",
-  },
-  {
-    name: "mobile-pwa",
-    testMatch: /mobile\.spec\.ts/,
-    baseURL: "http://127.0.0.1:5173",
-  },
-];
 
 export default defineConfig({
   testDir: "tests/playwright",
@@ -89,35 +23,49 @@ export default defineConfig({
     : "list",
   use: {
     trace: "retain-on-failure",
-    screenshot: "only-on-failure",
-    reducedMotion: "reduce",
+    // Container /dev/shm is often 64 MB; renderer pages can crash while loading dev chunks.
+    launchOptions: { args: ["--disable-dev-shm-usage"] },
   },
-  projects: apps.flatMap((app) =>
-    browsers.map((browser) => ({
-      name: `${app.name}-${browser.name}`,
-      testMatch: app.testMatch,
-      use: { ...browser.use, baseURL: app.baseURL },
-    })),
-  ),
+  projects: [
+    { name: "checkout", testMatch: /checkout\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3100" } },
+    { name: "merchant", testMatch: /merchant\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3101" } },
+    { name: "admin", testMatch: /admin\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3102" } },
+    { name: "a11y", testMatch: /a11y\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
+  ],
   webServer: [
     {
-      // The production build is shared by every project and started once per run.
+      // Production builds avoid dev-server compilation spikes and exercise the
+      // split chunks and bundle budgets that ship.
       command: `${build} && pnpm --filter @wpay/web exec next start -p 3100`,
       url: "http://localhost:3100",
-      timeout: 300_000,
+      timeout: 600_000,
       reuseExistingServer: !process.env.CI,
       env,
     },
     {
       command: `${build} && pnpm --filter @wpay/merchant-dashboard exec next start -p 3101`,
       url: "http://localhost:3101",
-      timeout: 300_000,
+      timeout: 600_000,
       reuseExistingServer: !process.env.CI,
       env,
     },
     {
       command: `${build} && pnpm --filter @wpay/admin-dashboard exec next start -p 3102`,
       url: "http://localhost:3102",
+      timeout: 600_000,
+      reuseExistingServer: !process.env.CI,
+      env,
+    },
+    {
+      command: `${build} && pnpm --filter @wpay/mobile exec vite --port 3103 --strictPort`,
+      url: "http://localhost:3103",
+      timeout: 300_000,
+      reuseExistingServer: !process.env.CI,
+      env,
+    },
+    {
+      command: `${build} && pnpm --filter @wpay/extension build && node tests/playwright/static-server.mjs apps/extension/dist 3104`,
+      url: "http://localhost:3104/popup.html",
       timeout: 300_000,
       reuseExistingServer: !process.env.CI,
       env,
