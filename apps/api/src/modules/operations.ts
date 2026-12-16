@@ -38,6 +38,7 @@ import {
   CurrentUser,
   Roles,
   ZodPipe,
+  pageCursor,
   requireMerchantAccess,
   type AuthUser,
 } from "../common";
@@ -136,9 +137,9 @@ export class EscrowsService {
                 : { ownerUserId: user.id },
             }),
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...pageCursor(query.cursor),
     });
     const items = rows.slice(0, limit).map(toEscrow);
     return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };
@@ -252,12 +253,13 @@ type RefundRow = {
   decidedAt: Date | null;
 };
 
-function toRefund(row: RefundRow): RefundRecord {
+function toRefund(row: RefundRow, token: string): RefundRecord {
   return {
     id: row.id,
     paymentId: row.paymentId,
     merchantId: row.merchantId,
     payerAddress: row.payerAddress,
+    token,
     amount: row.amount.toString(),
     reason: row.reason,
     status: row.status as RefundRecord["status"],
@@ -305,7 +307,7 @@ export class RefundsService {
       paymentId: payment.id,
       amount: input.amount,
     });
-    return toRefund(row);
+    return toRefund(row, payment.token);
   }
 
   async list(
@@ -326,11 +328,12 @@ export class RefundsService {
                 : { ownerUserId: user.id },
             }),
       },
+      include: { payment: { select: { token: true } } },
       orderBy: { createdAt: "desc" },
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...pageCursor(query.cursor),
     });
-    const items = rows.slice(0, limit).map(toRefund);
+    const items = rows.slice(0, limit).map((row) => toRefund(row, row.payment.token));
     return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };
   }
 
@@ -398,7 +401,7 @@ export class RefundsService {
       paymentId: row.paymentId,
       amount: row.amount.toString(),
     });
-    return { refund: toRefund(updated), transaction };
+    return { refund: toRefund(updated, row.payment.token), transaction };
   }
 
   /**
@@ -412,7 +415,7 @@ export class RefundsService {
   ): Promise<{ refund: RefundRecord; transaction: TransactionIntent }> {
     const row = await this.prisma.refund.findUnique({
       where: { id },
-      include: { merchant: true },
+      include: { merchant: true, payment: { select: { token: true } } },
     });
     if (!row) throw new NotFoundException("refund not found");
     if (row.status !== "APPROVED") {
@@ -437,7 +440,7 @@ export class RefundsService {
     await this.audit.record(user, "refund.approve_intent", "Refund", id, {
       contractRefundId: row.contractRefundId.toString(),
     });
-    return { refund: toRefund(row), transaction };
+    return { refund: toRefund(row, row.payment.token), transaction };
   }
 
   private assertSettlementApprover(user: AuthUser, settlementAddress: string): void {
@@ -457,7 +460,7 @@ export class RefundsService {
   async reject(user: AuthUser, id: string, reason: string): Promise<RefundRecord> {
     const row = await this.prisma.refund.findUnique({
       where: { id },
-      include: { merchant: true },
+      include: { merchant: true, payment: { select: { token: true } } },
     });
     if (!row) throw new NotFoundException("refund not found");
     if (row.status !== "PENDING") throw new ConflictException("refund is already decided");
@@ -467,7 +470,7 @@ export class RefundsService {
       data: { status: "REJECTED", decidedAt: new Date(), reason: `${row.reason} (rejected: ${reason})` },
     });
     await this.audit.record(user, "refund.rejected", "Refund", id, { reason });
-    return toRefund(updated);
+    return toRefund(updated, row.payment.token);
   }
 }
 
@@ -615,13 +618,19 @@ export class SubscriptionsService {
     return { ...toPlan(row), transaction };
   }
 
-  async listPlans(merchantId: string): Promise<{ items: SubscriptionPlanRecord[]; nextCursor: null }> {
+  async listPlans(
+    merchantId: string,
+    query: { limit?: number; cursor?: string } = {},
+  ): Promise<{ items: SubscriptionPlanRecord[]; nextCursor: string | null }> {
+    const limit = clampPageSize(query.limit);
     const rows = await this.prisma.subscriptionPlan.findMany({
       where: { merchantId },
-      orderBy: { createdAt: "desc" },
-      take: 100,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+      ...pageCursor(query.cursor),
     });
-    return { items: rows.map(toPlan), nextCursor: null };
+    const items = rows.slice(0, limit).map(toPlan);
+    return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };
   }
 
   async subscribe(
@@ -682,9 +691,9 @@ export class SubscriptionsService {
         ...(query.subscriber ? { subscriber: query.subscriber } : {}),
         ...merchantScope,
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...pageCursor(query.cursor),
     });
     const items = rows.slice(0, limit).map(toSubscription);
     return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };
@@ -721,9 +730,12 @@ export class SubscriptionsController {
   }
 
   @Get("plans")
-  listPlans(@Query("merchantId") merchantId: string) {
-    if (!merchantId) throw new BadRequestException("merchantId is required");
-    return this.subscriptions.listPlans(merchantId);
+  listPlans(@Query() query: { merchantId?: string; limit?: string; cursor?: string }) {
+    if (!query.merchantId) throw new BadRequestException("merchantId is required");
+    return this.subscriptions.listPlans(query.merchantId, {
+      limit: query.limit ? Number(query.limit) : undefined,
+      cursor: query.cursor,
+    });
   }
 
   @Post()

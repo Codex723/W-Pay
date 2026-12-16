@@ -76,7 +76,7 @@ persistent workers/alerting, and an independent audit.
 | G-22 | Deploy script silently skipped changed contracts | High | `scripts/deploy-testnet.cjs` | Checked instance existence, not WASM hash | **IMPLEMENTED AND VERIFIED (read-only path).** Hash compare + fail closed | Verifier path 16/16; deploy not executed | — |
 | G-23 | `winpay.com` DNS is misconfigured | Low | README deployment notes | DNS outside repository | **BLOCKED BY EXTERNAL ACTION** | Not checked today | Fix DNS records |
 | G-24 | Mobile bundle is not code-split | Low | `apps/mobile` | Single entry bundle | **NOT IMPLEMENTED** | Build passes | Split only if bundle size becomes a problem |
-| G-25 | No load/performance evidence for API, indexer or webhooks | Medium | `loadtest/` exists | Not run in this environment | **IMPLEMENTED BUT NOT VERIFIED** | No run | Run `loadtest/` against a staging deployment |
+| G-25 | No load/performance evidence for API, indexer or webhooks | Medium | `loadtest/` | Expanded suite covers reads, merchant reads, writes, intent concurrency, logins, submit/confirm, webhook drain, rate limiting and settlement prepare/execute | **IMPLEMENTED AND MEASURED LOCALLY.** Local baseline on 2026-12-16 (commit `a974a4f`): smoke, rate-limit contract and settlement benchmark passed all thresholds; evidence in `docs/TESTING.md` | Loopback stub/sink/Postgres/Redis, not a staging soak; manual soak/stress workflow added (`.github/workflows/loadtest-soak.yml`) | Run the soak/stress workflow against staging |
 
 ## 3. What was closed in this iteration
 

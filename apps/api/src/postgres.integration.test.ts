@@ -1587,6 +1587,196 @@ describe.skipIf(!hasDatabase)("API against PostgreSQL", () => {
     });
   });
 
+  describe("cursor pagination", () => {
+    type Page = { items: { id: string }[]; nextCursor: string | null };
+
+    function decode(cursor: string): string {
+      return Buffer.from(cursor, "base64url").toString("utf8");
+    }
+
+    it("round-trips opaque cursors for admin merchant and audit log lists", async () => {
+      const merchants: string[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        const row = await harness.prisma.merchant.create({
+          data: {
+            name: `Cursor merchant ${run} ${i}`,
+            ownerAddress: address(),
+            settlementAddress: address(),
+            feeBps: 250,
+            status: "SUSPENDED",
+            createdAt: new Date(Date.UTC(2030, 0, i + 1)),
+          },
+        });
+        created.merchants.push(row.id);
+        merchants.push(row.id);
+      }
+
+      const first = await json<Page>(harness.baseUrl, "/admin/merchants?limit=2", {
+        token: adminToken,
+      });
+      expect(first.status).toBe(200);
+      expect(first.body.items.map((row) => row.id)).toEqual([merchants[2], merchants[1]]);
+      expect(first.body.nextCursor).toBeTruthy();
+      expect(first.body.nextCursor).not.toBe(merchants[1]);
+      expect(decode(first.body.nextCursor!)).toBe(merchants[1]);
+
+      const second = await json<Page>(
+        harness.baseUrl,
+        `/admin/merchants?limit=2&cursor=${encodeURIComponent(first.body.nextCursor!)}`,
+        { token: adminToken },
+      );
+      expect(second.status).toBe(200);
+      expect(second.body.items[0]?.id).toBe(merchants[0]);
+      expect(second.body.items.some((row) => row.id === merchants[1])).toBe(false);
+
+      const bounded = await json<Page>(harness.baseUrl, "/admin/merchants?limit=-5", {
+        token: adminToken,
+      });
+      expect(bounded.status).toBe(200);
+      expect(bounded.body.items).toHaveLength(1);
+      expect(bounded.body.nextCursor).not.toBeNull();
+
+      const action = `pagination.${run}`;
+      const logs: string[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        const row = await harness.prisma.auditLog.create({
+          data: {
+            actorId: adminId,
+            action,
+            entity: "PaginationTest",
+            entityId: `page-${i}`,
+            createdAt: new Date(Date.UTC(2030, 1, i + 1)),
+          },
+        });
+        logs.push(row.id);
+      }
+
+      const auditFirst = await json<Page>(
+        harness.baseUrl,
+        `/admin/audit-logs?action=${encodeURIComponent(action)}&limit=2`,
+        { token: adminToken },
+      );
+      expect(auditFirst.status).toBe(200);
+      expect(auditFirst.body.items.map((row) => row.id)).toEqual([logs[2], logs[1]]);
+      expect(decode(auditFirst.body.nextCursor!)).toBe(logs[1]);
+
+      const auditSecond = await json<Page>(
+        harness.baseUrl,
+        `/admin/audit-logs?action=${encodeURIComponent(action)}&limit=2&cursor=${encodeURIComponent(auditFirst.body.nextCursor!)}`,
+        { token: adminToken },
+      );
+      expect(auditSecond.status).toBe(200);
+      expect(auditSecond.body.items.map((row) => row.id)).toEqual([logs[0]]);
+      expect(auditSecond.body.nextCursor).toBeNull();
+
+      const invalid = await json<{ statusCode: number; code: string; message: string }>(
+        harness.baseUrl,
+        `/admin/audit-logs?action=${encodeURIComponent(action)}&cursor=not-base64!`,
+        { token: adminToken },
+      );
+      expect(invalid.status).toBe(400);
+      expect(invalid.body).toMatchObject({
+        statusCode: 400,
+        code: "VALIDATION_FAILED",
+        message: "invalid cursor",
+      });
+    });
+
+    it("round-trips opaque cursors for merchant payments, invoices and plans", async () => {
+      const tokens = { native: "native" } as const;
+      const paginationMerchant = await harness.prisma.merchant.create({
+        data: {
+          name: `Cursor fixtures ${run}`,
+          ownerAddress: address(),
+          settlementAddress: address(),
+          feeBps: 250,
+          status: "ACTIVE",
+        },
+      });
+      created.merchants.push(paginationMerchant.id);
+      const payments: string[] = [];
+      const invoices: string[] = [];
+      const plans: string[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        const createdAt = new Date(Date.UTC(2030, 2, i + 1));
+        const payment = await harness.prisma.payment.create({
+          data: {
+            merchantId: paginationMerchant.id,
+            payerAddress: payer,
+            token: tokens.native,
+            amount: 100n,
+            fee: 0n,
+            net: 100n,
+            status: "PENDING",
+            memo: `cursor-${run}-${i}`,
+            createdAt,
+          },
+        });
+        created.payments.push(payment.id);
+        payments.push(payment.id);
+
+        const invoice = await harness.prisma.invoice.create({
+          data: {
+            number: `INV-CURSOR-${run}-${i}`,
+            merchantId: paginationMerchant.id,
+            token: tokens.native,
+            amount: 100n,
+            dueAt: new Date(Date.now() + 86_400_000),
+            createdAt,
+          },
+        });
+        created.invoices.push(invoice.id);
+        invoices.push(invoice.id);
+
+        const plan = await harness.prisma.subscriptionPlan.create({
+          data: {
+            merchantId: paginationMerchant.id,
+            token: tokens.native,
+            amount: 100n,
+            intervalSecs: 30,
+            createdAt,
+          },
+        });
+        created.plans.push(plan.id);
+        plans.push(plan.id);
+      }
+
+      const checkPages = async (
+        path: string,
+        expected: string[],
+        token: string,
+      ): Promise<void> => {
+        const separator = path.includes("?") ? "&" : "?";
+        const first = await json<Page>(
+          harness.baseUrl,
+          `${path}${separator}limit=2`,
+          { token },
+        );
+        expect(first.status).toBe(200);
+        expect(first.body.items.map((row) => row.id)).toEqual([expected[2], expected[1]]);
+        expect(first.body.nextCursor).toBeTruthy();
+        expect(decode(first.body.nextCursor!)).toBe(expected[1]);
+        const second = await json<Page>(
+          harness.baseUrl,
+          `${path}${separator}limit=2&cursor=${encodeURIComponent(first.body.nextCursor!)}`,
+          { token },
+        );
+        expect(second.status).toBe(200);
+        expect(second.body.items[0]?.id).toBe(expected[0]);
+        expect(second.body.items.some((row) => row.id === expected[1])).toBe(false);
+        expect(second.body.nextCursor).toBeNull();
+      };
+
+      await checkPages(`/payments?merchantId=${paginationMerchant.id}`, payments, adminToken);
+      await checkPages(`/invoices?merchantId=${paginationMerchant.id}`, invoices, adminToken);
+      await checkPages(
+        `/subscriptions/plans?merchantId=${paginationMerchant.id}`,
+        plans,
+        adminToken,
+      );
+    });
+  });
+
   describe("database semantics", () => {
     it("rolls a transaction back when the callback throws", async () => {
       const marker = `rollback-${run}`;

@@ -7,8 +7,10 @@
  */
 export { WPayApi } from "./api";
 export type {
+  AdminMerchantRecord,
   AnalyticsOverview,
   ApiKeyRecord,
+  AuditLogRecord,
   AuthSession,
   EscrowIntentResponse,
   HealthStatus,

@@ -33,6 +33,7 @@ import {
   CurrentUser,
   Public,
   ZodPipe,
+  pageCursor,
   requireMerchantAccess,
   type AuthUser,
 } from "../common";
@@ -160,9 +161,9 @@ export class PaymentLinksService {
                 : { ownerUserId: user.id },
             }),
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...pageCursor(query.cursor),
     });
     const items = rows.slice(0, limit).map(toPaymentLinkRecord);
     return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };
