@@ -23,41 +23,46 @@ import exec from "k6/execution";
 import { Rate } from "k6/metrics";
 import { summaryHandler } from "./lib/summary.js";
 
-const baseUrl = (__ENV.BASE_URL || "http://127.0.0.1:4000").replace(/\/$/, "");
-const stubUrl = (__ENV.STUB_URL || "http://127.0.0.1:4200").replace(/\/$/, "");
-const sinkUrl = (__ENV.SINK_URL || "http://127.0.0.1:4300").replace(/\/$/, "");
+const baseUrl = (__ENV.BASE_URL || __ENV.K6_API_URL || "http://127.0.0.1:4000").replace(/\/$/, "");
+const stubUrl = (__ENV.STUB_URL || __ENV.K6_STUB_URL || "http://127.0.0.1:4200").replace(/\/$/, "");
+const sinkUrl = (__ENV.SINK_URL || __ENV.K6_WEBHOOK_SINK_URL || "http://127.0.0.1:4300").replace(
+  /\/$/,
+  "",
+);
 const profileName = (__ENV.PROFILE || "smoke").toLowerCase();
 const soakDuration = __ENV.SOAK_DURATION || "10m";
 const stressDuration = __ENV.STRESS_DURATION || "2m";
 
-const required = [
-  "EMAIL",
-  "PASSWORD",
-  "RUN",
-  "MERCHANT_ID",
-  "REGISTRY_ID",
-  "TOKEN",
-  "PAYER",
-  "INVOICE",
-  "PAYMENT_LINK",
-  "INTENT_INVOICES",
-  "WEBHOOK_ID",
-];
-for (const key of required) {
-  if (!__ENV[key]) throw new Error(`${key} must be provided via -e (run loadtest/seed.cjs)`);
-}
+const email = __ENV.EMAIL || __ENV.K6_EMAIL;
+const password = __ENV.PASSWORD || __ENV.K6_PASSWORD;
+const run = __ENV.RUN || __ENV.K6_RUN;
+const merchantId = __ENV.MERCHANT_ID || __ENV.K6_MERCHANT_ID;
+const registryId = __ENV.REGISTRY_ID || __ENV.K6_REGISTRY_ID;
+const tokenContract = __ENV.TOKEN || __ENV.K6_TOKEN;
+const payer = __ENV.PAYER || __ENV.K6_PAYER;
+const invoice = __ENV.INVOICE || __ENV.K6_INVOICE;
+const paymentLink = __ENV.PAYMENT_LINK || __ENV.K6_PAYMENT_LINK;
+const intentInvoices = (__ENV.INTENT_INVOICES || __ENV.K6_INTENT_INVOICES || "")
+  .split(",")
+  .filter(Boolean);
+const webhookId = __ENV.WEBHOOK_ID || __ENV.K6_WEBHOOK_ID;
 
-const email = __ENV.EMAIL;
-const password = __ENV.PASSWORD;
-const run = __ENV.RUN;
-const merchantId = __ENV.MERCHANT_ID;
-const registryId = __ENV.REGISTRY_ID;
-const tokenContract = __ENV.TOKEN;
-const payer = __ENV.PAYER;
-const invoice = __ENV.INVOICE;
-const paymentLink = __ENV.PAYMENT_LINK;
-const intentInvoices = __ENV.INTENT_INVOICES.split(",").filter(Boolean);
-const webhookId = __ENV.WEBHOOK_ID;
+const required = {
+  EMAIL: email,
+  PASSWORD: password,
+  RUN: run,
+  MERCHANT_ID: merchantId,
+  REGISTRY_ID: registryId,
+  TOKEN: tokenContract,
+  PAYER: payer,
+  INVOICE: invoice,
+  PAYMENT_LINK: paymentLink,
+  INTENT_INVOICES: intentInvoices.length > 0 ? "set" : "",
+  WEBHOOK_ID: webhookId,
+};
+for (const [key, value] of Object.entries(required)) {
+  if (!value) throw new Error(`${key} must be provided via -e or seed env (run loadtest/seed.cjs)`);
+}
 
 const loginFailures = new Rate("login_failures");
 const flowFailures = new Rate("flow_failures");
