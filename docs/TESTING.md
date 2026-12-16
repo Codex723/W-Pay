@@ -29,7 +29,17 @@ non-root contract authorizes the outer call. Refund tests therefore authorize
 with the merchant settlement address explicitly.
 
 Integration tests (`packages/contracts/integration-tests`) run as part of the
-same `cargo test` invocation.
+same `cargo test` invocation. `packages/contracts/event-fixtures` generates the
+checked-in Soroban event snapshots consumed by the indexer decoder tests:
+
+```bash
+pnpm contracts:fixtures        # regenerate apps/indexer/fixtures/contract-events.json
+pnpm contracts:fixtures:check  # verify checked-in fixtures match contract emits
+```
+
+The fixture test fails when the contracts emit a different topic/value layout;
+the indexer fixture tests fail when the decoder or projection expectations no
+longer match the generated events.
 
 ## TypeScript tests
 
@@ -42,7 +52,7 @@ pnpm test
 | Package | Tests | Focus |
 | --- | --- | --- |
 | `@wpay/api` | 206 | Access rules, API keys, cookie/CSRF session refresh with rotation and reuse revocation, production config fail-closed checks, validation, error envelope, rate-limit stores, webhook signature/retry/DLQ and concurrent claim, URL guard, settlement batches, memo-bound payment/invoice verification, merchant fee/ownership enforcement, settlement executor open/add/close/execute, resume, budget and mismatch paths, automatic settlement claiming/backoff/reconciliation, indexer replay/consistency endpoints, plus real-Postgres integration flows for payments, refunds, subscriptions, settlements, indexer operations and webhooks |
-| `@wpay/indexer` | 37 | Event decoding, projections for every domain, terminal-state protection on replay, duplicate-event scoping, replay resume semantics, `jsonSafe`, token hashing, checkpoints, durable/expired cursors, dead-letter retry/recovery, bounded historical replay, consistency invariants |
+| `@wpay/indexer` | 42 | Contract-generated event-fixture decoding and drift coverage, event decoding, projections for every domain, terminal-state protection on replay, duplicate-event scoping, replay resume semantics, `jsonSafe`, token hashing, checkpoints, durable/expired cursors, dead-letter retry/recovery, bounded historical replay, consistency invariants |
 | `@wpay/sdk` | 15 | HTTP client (credentials included, CSRF header, no refresh token in body, GET query never sent as a body), automatic refresh retry, call builders (including settlement windows), Soroban gateway, wallet signers |
 | `@wpay/hooks` | 9 | Freighter network passphrase/name matching and refusal to sign on a mismatched network |
 | `@wpay/shared` | 10 | Cursor encoding, webhook HMAC/verification, wallet messages, error mapping |

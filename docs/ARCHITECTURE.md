@@ -69,7 +69,11 @@ list/resolve endpoints.
 16 Soroban contracts plus `wpay-common` (shared types, access control, pause,
 validation, token helpers, generated clients). The integration-test crate
 exercises cross-contract lifecycles (merchant registration → payment → fee
-split → refund) on the Soroban test host.
+split → refund) on the Soroban test host. The `event-fixtures` crate invokes the
+real contracts on the test host and generates deterministic base64-XDR event
+snapshots consumed by the indexer decoder tests; contract emit changes must
+regenerate the checked-in fixture and update `apps/indexer/src/decode.ts`
+together (see [CONTRACTS.md](CONTRACTS.md#events)).
 
 ### `packages/sdk`
 `HttpClient` (timeouts, retries, error mapping), `WPayApi` resource client,
