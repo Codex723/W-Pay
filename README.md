@@ -10,6 +10,13 @@ subscriptions, and settle to their own treasury address — with customer,
 merchant and administrator applications, an on-chain event indexer, and a
 TypeScript SDK.
 
+**Developer docs:** [developer portal](docs/DEVELOPER_PORTAL.md) ·
+[zero-to-first-payment quickstart](docs/QUICKSTART.md) ·
+[API reference](docs/API.md) · [error catalogue](docs/ERRORS.md) ·
+[runnable examples](examples/README.md) · [environment guide](docs/ENVIRONMENT.md).
+The docs build into a static site with `pnpm docs:build` (`docs/dist/`) and are
+also linked from Swagger at `/v1/docs`.
+
 > **Deployment status (rechecked 2026-11-22): backend and frontends hosted,
 > contracts live on Testnet.** The API runs on Vercel at
 > https://wpay-api-six.vercel.app on Neon Postgres and Upstash Redis. Seven

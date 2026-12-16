@@ -4,29 +4,36 @@ Base URL: `${API_PUBLIC_URL}/v1`. All requests and responses are JSON.
 Amounts are decimal strings in base units (`"10000000"` = 1.0000000 XLM or the
 asset's 7-decimal unit).
 
-**Hosted deployment note (2026-11-22):** the hosted Vercel API was last migrated
-at 7 and has not been redeployed with the checkout's settlement automation and
-indexer replay/consistency routes (`0008_settlement_automation` is still
-pending). They are implemented and tested in this repository; run
-`pnpm db:migrate` against Neon and redeploy the API before relying on them in
-production.
+**Hosted deployment note (checked 2026-12-04):** the hosted Vercel API was last
+migrated at 7 and has not been redeployed with the current build.
+`0008_settlement_automation` and `0009_payment_links` are still pending, and
+requests to `/v1/admin/settlements/automation`, `/v1/assets` and
+`/v1/payment-links/...` returned `404`. The code is implemented and tested in
+this repository; run `pnpm db:migrate` against Neon and redeploy the API before
+relying on it in production. See the
+[developer portal](DEVELOPER_PORTAL.md) and [quickstart](QUICKSTART.md).
 
 ## Authentication
 
 | Method | Header |
 | --- | --- |
-| Merchant/customer JWT | `Authorization: Bearer <token>` |
-| API key | `X-API-Key: wpay_<prefix>_<secret>` |
+| User wallet/email session | `Authorization: Bearer <token>` |
+| API key | `X-API-Key: wpay_<random>` |
 | Wallet challenge | `POST /auth/wallet/challenge`, then `POST /auth/wallet/verify` |
 
-API keys are stored as SHA-256 hashes with a searchable prefix and carry scopes
-(`payments:read`, `payments:write`, `invoices:read`, …). Show the secret once at
-creation; it cannot be retrieved later.
+API keys are high-entropy bearer keys (`wpay_` plus random base64url bytes)
+stored as SHA-256 hashes with the first 12 characters kept as a display
+prefix. Non-staff keys must be scoped to a `merchantId`; `ADMIN`/`OPERATOR`
+accounts may create unscoped keys. Granular read/write permission scopes are
+not implemented. The full key is returned once at creation and cannot be
+retrieved later; list your keys with `GET /api-keys` and revoke with
+`DELETE /api-keys/:id`.
 
-Wallet auth uses SEP-53: the server issues a single-use, expiring challenge
-message containing the domain and nonce; the client signs it with
-`signMessage` and posts the base64 signature. Login is only issued after the
-signature verifies for the claimed `G...` address.
+Wallet auth issues a single-use, expiring challenge message containing the
+domain, address and nonce. The client signs it with `signMessage` (raw UTF-8
+message signature or a SEP-53 signature are both accepted) and posts the
+base64 signature. Login is only issued after the signature verifies for the
+claimed `G...` address.
 
 Every login, registration and wallet verification returns an `AuthSession`:
 
@@ -36,7 +43,7 @@ Every login, registration and wallet verification returns an `AuthSession`:
   "expiresIn": 3600,
   "refreshExpiresIn": 2592000,
   "csrfToken": "<opaque>",
-  "user": { "id": "...", "role": "MERCHANT", "stellarAddress": "G..." }
+  "user": { "id": "...", "role": "USER", "stellarAddress": "G..." }
 }
 ```
 
@@ -62,21 +69,27 @@ login CSRF and form-style cross-site posts.
 
 ## Errors
 
+Errors use a flat envelope and every response carries an `x-request-id` header:
+
 ```json
-{ "error": { "code": "MERCHANT_INACTIVE", "message": "Merchant is not active", "requestId": "..." } }
+{ "statusCode": 409, "code": "CONFLICT", "message": "Merchant is not registered on chain" }
 ```
 
-`400` validation, `401` unauthenticated, `403` forbidden/scope, `404` not found,
-`409` conflict/idempotency mismatch, `422` business rule, `429` rate limited,
-`503` dependency or configuration unavailable. Responses never hide a missing
-contract configuration behind a success.
+`400` validation, `401` unauthenticated, `403` forbidden/origin denied, `404`
+not found, `409` conflict/idempotency/state rules, `413` payload too large,
+`429` rate limited or account locked (with `Retry-After`), `500` internal,
+`502` upstream/maintenance degraded, `503` dependency or configuration
+unavailable. `422` is not used. Some endpoints that need contracts fail closed
+with `409 CONFLICT` and `"Soroban contracts are not configured"` where others
+return `503 NOT_CONFIGURED`. See the [error catalogue](ERRORS.md) for the full
+code list and `GET /health/ready`'s non-envelope response.
 
 ## Endpoints
 
 ### Auth
 | Method | Path | Description |
 | --- | --- | --- |
-| POST | `/auth/register` | Create a user + merchant; sets session cookies |
+| POST | `/auth/register` | Create a user account (no merchant); sets session cookies |
 | POST | `/auth/login` | Email/password → access token; sets session cookies |
 | GET | `/auth/csrf` | Issue a CSRF token/cookie for session restore |
 | POST | `/auth/wallet/challenge` | Issue a signable challenge |
@@ -84,7 +97,7 @@ contract configuration behind a success.
 | POST | `/auth/refresh` | Rotate the refresh cookie; requires `x-csrf-token` |
 | POST | `/auth/logout` | Revoke the refresh cookie; requires `x-csrf-token` |
 | POST | `/auth/logout-all` | Revoke all refresh tokens for the user |
-| GET | `/auth/me` | Current principal and scopes |
+| GET | `/auth/me` | Current authenticated principal (`id`, `email`, `role`, `stellarAddress`, `scopedMerchantId`, `viaApiKey`) |
 
 ### Merchants
 | Method | Path | Description |
@@ -119,7 +132,7 @@ status when the contract event arrives. Reactivation uses
 ### Payments
 | Method | Path | Description |
 | --- | --- | --- |
-| POST | `/payments` | Create a payment/intent; `Idempotency-Key` required |
+| POST | `/payments` | Create a payment/intent; optional `Idempotency-Key` |
 | GET | `/payments` | Cursor-paginated list |
 | GET | `/payments/:id` | Detail with fee split |
 | GET | `/payments/:id/intent` | Unsigned XDR for wallet signing |
@@ -162,8 +175,9 @@ atomically increments `uses` and creates a normal `OPEN` invoice, so the existin
 intent, verification and webhook paths are unchanged. The redemption counter is
 claimed with a conditional update, so concurrent requests cannot exceed
 `maxUses`. Without a link expiry the issued invoice is valid for 24 hours.
-`token` must be `native` or a Stellar Asset Contract id (`C...`); classic issuer
-accounts cannot be paid through Soroban and are rejected with `400`.
+`token` must be a Stellar Asset Contract id (`C...`); use the native XLM SAC
+address for XLM. Classic issuer accounts and the literal `native` are rejected
+with `400 BAD_REQUEST`.
 
 ### Assets
 | Method | Path | Description |
@@ -225,7 +239,7 @@ an unregistered contract as a known asset.
 | POST | `/admin/settlements/:id/retry` | admin | Clear a failed batch's backoff |
 | GET | `/treasury/overview` | admin | Treasury balances and fees |
 | POST | `/treasury/withdraw-intent` | admin | Unsigned withdraw XDR |
-| GET/POST/DELETE | `/api-keys`, `/api-keys/:id` | merchant | Manage scoped keys |
+| GET/POST/DELETE | `/api-keys`, `/api-keys/:id` | merchant/staff | Manage merchant-scoped (or staff unscoped) keys |
 | GET | `/notifications` | auth | Notifications |
 | POST | `/notifications/:id/read` | auth | Mark read |
 | POST | `/admin/pause` | admin | Build pause transaction |
@@ -267,11 +281,12 @@ compare in constant time.
 ## Pagination
 
 List endpoints accept `cursor` and `limit` (1–100) and return
-`{ "items": [...], "nextCursor": "..." | null }`. Cursors are opaque,
-signed/base64-encoded `(createdAt, id)` tuples.
+`{ "items": [...], "nextCursor": "..." | null }`. Cursors are opaque; pass the
+returned `nextCursor` back unchanged and do not decode or construct them.
 
 ## Idempotency
 
-`POST /payments` requires `Idempotency-Key`. Replaying the same key with the same
-body returns the original record; replaying it with a different body returns
-`409 IDEMPOTENCY_CONFLICT`.
+`POST /payments` accepts an optional `Idempotency-Key` header. Replaying the
+same key with the same body returns the original record; replaying it with a
+different body returns `409 CONFLICT`, and a concurrent identical request still
+being processed also returns `409 CONFLICT`.
