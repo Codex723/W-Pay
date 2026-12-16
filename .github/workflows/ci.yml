@@ -102,6 +102,9 @@ jobs:
         run: |
           pnpm db:generate
           pnpm --filter @wpay/database migrate
+      - name: Forward migration and data-preservation regression tests
+        run: pnpm test:migrations
+        timeout-minutes: 10
       - name: Validate compose files
         env:
           JWT_SECRET: ci-only-secret-that-is-long-enough-for-validation
@@ -212,6 +215,9 @@ jobs:
         run: |
           pnpm db:generate
           pnpm --filter @wpay/database migrate
+      - name: Forward migration and data-preservation regression tests
+        run: pnpm test:migrations
+        timeout-minutes: 10
       - name: Build API
         run: pnpm --filter @wpay/api... build
       - name: Start API

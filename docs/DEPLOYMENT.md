@@ -107,6 +107,15 @@ Then confirm 8 applied migrations and redeploy the API before calling any
 settlement-automation endpoint. Do not mark the hosted migration complete until
 that command succeeds and the deployed API reports the new routes.
 
+Before running a migration against production, validate the forward path on a
+populated backup copy: run `pnpm test:migrations` locally/CI to verify the
+seeded forward chain and schema drift check, restore the latest verified backup
+into an isolated scratch Postgres, record row counts and payment/invoice/refund
+sums, apply `pnpm db:migrate` there, and confirm counts, sums, defaults, and
+`_prisma_migrations` match expectations before discarding the copy. See
+[TESTING.md](TESTING.md#forward-migration-regression-tests) for the exact test
+coverage, contributor extension steps, and operator checklist.
+
 `DATABASE_URL=... pnpm db:backup` writes a custom-format dump, validates its
 archive TOC when `pg_restore` is installed (otherwise warns), and writes a
 `.sha256` sidecar;
