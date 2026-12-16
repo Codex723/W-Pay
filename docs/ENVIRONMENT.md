@@ -26,7 +26,8 @@ this page explains semantics and defaults. Never commit real values.
 | `TRUST_PROXY` | `1` in production, `0` locally | Express trust-proxy hop count; required so `request.ip` is the client behind Caddy/ingress |
 | `REFRESH_COOKIE_SAMESITE` | `none` in production, `lax` locally | SameSite mode for refresh/CSRF cookies; `none` requires cross-site frontends |
 | `COOKIE_DOMAIN` | empty | Optional parent domain for first-party cookies |
-| `RATE_LIMIT_PER_MINUTE` | `120` | Per-IP quota; Redis-backed when `REDIS_URL` is set |
+| `RATE_LIMIT_PER_MINUTE` | `120` | Per-IP quota within the rate-limit window; Redis-backed when `REDIS_URL` is set |
+| `RATE_LIMIT_WINDOW_MS` | `60000` | Fixed rate-limit window in milliseconds (`1000`–`3600000`); lower values let tests exercise 429 + recovery quickly |
 | `LOGIN_MAX_ATTEMPTS` | `5` | Failed sign-ins per account before a temporary lock |
 | `LOGIN_LOCKOUT_MINUTES` | `15` | Sliding window for the per-account lock; a successful login clears it |
 | `LOG_LEVEL` | `info` | `debug`/`info`/`warn`/`error` |
