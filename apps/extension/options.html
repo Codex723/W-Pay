@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>W-Pay Invoice Helper settings</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 28px;
+        background: #0b1020;
+        color: #e8ecf7;
+        font: 14px/1.5 ui-sans-serif, system-ui, sans-serif;
+      }
+      main { max-width: 520px; margin: 0 auto; background: #121a2e; border: 1px solid #263252; border-radius: 12px; padding: 22px; }
+      h1 { font-size: 20px; margin: 0 0 6px; }
+      h1 span { color: #5b8cff; }
+      p { margin: 0 0 16px; color: #93a0bd; }
+      label { display: block; font-size: 12px; color: #93a0bd; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
+      input {
+        width: 100%;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #263252;
+        background: #0e1526;
+        color: #e8ecf7;
+        margin-bottom: 14px;
+      }
+      input[aria-invalid="true"] { border-color: #e2566a; }
+      button {
+        padding: 10px 16px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: #5b8cff;
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .error { color: #e2566a; margin-top: 10px; font-size: 13px; }
+      .ok { color: #2fbf83; margin-top: 10px; font-size: 13px; }
+      code { color: #93a0bd; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>W<span>·</span>Pay Invoice Helper</h1>
+      <p>
+        Configure the W-Pay API origin used for invoice lookups and the checkout origin used
+        when copying payment links. Enter origins only, for example
+        <code>https://api.example.com</code>. HTTPS is required except for localhost development.
+      </p>
+      <label for="api">API base URL</label>
+      <input id="api" type="url" placeholder="https://api.your-domain.com" autocomplete="off" />
+      <label for="web">Checkout origin</label>
+      <input id="web" type="url" placeholder="https://pay.your-domain.com" autocomplete="off" />
+      <button id="save" type="button">Save settings</button>
+      <div id="error" class="error" role="alert"></div>
+      <div id="status" class="ok" role="status"></div>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

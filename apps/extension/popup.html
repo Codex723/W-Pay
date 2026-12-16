@@ -26,6 +26,7 @@
       }
       h1 { font-size: 16px; margin: 0 0 10px; }
       h1 span { color: var(--primary); }
+      .settings { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
       label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
       input {
         width: 100%;
@@ -36,6 +37,7 @@
         color: var(--text);
         margin-bottom: 10px;
       }
+      input[aria-invalid="true"] { border-color: var(--danger); }
       button {
         width: 100%;
         padding: 9px;
@@ -46,22 +48,29 @@
         font-weight: 600;
         cursor: pointer;
       }
+      button:disabled { opacity: 0.6; cursor: wait; }
       button.secondary { background: transparent; border-color: var(--border); color: var(--text); margin-top: 8px; }
+      .settings button.secondary { margin-top: 0; }
       .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 12px; }
       .amount { font-family: ui-monospace, monospace; font-size: 22px; margin: 4px 0; }
       .muted { color: var(--muted); font-size: 12px; }
-      .error { color: var(--danger); margin-top: 8px; }
-      .ok { color: var(--success); margin-top: 8px; }
-      .merchant { display: grid; gap: 2px; margin-bottom: 8px; }
-      .merchant a { word-break: break-all; text-decoration: none; }
+      .error { color: var(--danger); margin-top: 8px; font-size: 12px; }
+      .ok { color: var(--success); margin-top: 8px; font-size: 12px; }
     </style>
   </head>
   <body>
     <h1>W<span>·</span>Pay</h1>
-    <label for="api">API base URL</label>
-    <input id="api" type="url" placeholder="https://api.wpay.example" />
+    <section class="settings" aria-label="Extension settings">
+      <label for="api">API base URL</label>
+      <input id="api" type="url" placeholder="https://api.your-domain.com" autocomplete="off" />
+      <label for="web">Checkout origin</label>
+      <input id="web" type="url" placeholder="https://pay.your-domain.com" autocomplete="off" />
+      <button id="save" class="secondary" type="button">Save settings</button>
+      <div id="settings-error" class="error" role="alert"></div>
+      <div id="settings-status" class="ok" role="status"></div>
+    </section>
     <label for="number">Invoice number</label>
-    <input id="number" placeholder="INV-202611-ABC123" />
+    <input id="number" placeholder="INV-202611-ABC123" autocomplete="off" />
     <button id="lookup">Look up invoice</button>
     <div id="result" aria-live="polite"></div>
     <script type="module" src="popup.js"></script>

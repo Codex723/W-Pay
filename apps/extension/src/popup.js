@@ -1,9 +1,21 @@
-/* global chrome */
-import { buildInvoiceViewModel } from "./invoice-display.js";
+import {
+  SETTINGS_VERSION,
+  buildCheckoutLink,
+  buildInvoiceApiUrl,
+  loadSettings,
+  resolveApiBaseUrl,
+  resolveCheckoutBaseUrl,
+  saveSettings,
+} from "./settings.js";
+import { ensureHostPermission } from "./permissions.js";
 
 const apiInput = /** @type {HTMLInputElement} */ (document.getElementById("api"));
+const webInput = /** @type {HTMLInputElement} */ (document.getElementById("web"));
 const numberInput = /** @type {HTMLInputElement} */ (document.getElementById("number"));
 const lookupButton = /** @type {HTMLButtonElement} */ (document.getElementById("lookup"));
+const saveButton = /** @type {HTMLButtonElement} */ (document.getElementById("save"));
+const settingsError = /** @type {HTMLElement} */ (document.getElementById("settings-error"));
+const settingsStatus = /** @type {HTMLElement} */ (document.getElementById("settings-status"));
 const result = /** @type {HTMLElement} */ (document.getElementById("result"));
 
 /** @param {Node | null} node */
@@ -14,54 +26,92 @@ function render(node) {
 
 /**
  * @param {string} text
- * @param {string} className
+ * @param {"error" | "ok" | "muted"} className
  */
 function message(text, className) {
   const element = document.createElement("div");
   element.className = className;
+  element.setAttribute("role", className === "error" ? "alert" : "status");
   element.textContent = text;
   return element;
 }
 
-async function loadSettings() {
-  const stored = await chrome.storage.local.get(["apiUrl", "webUrl", "pendingInvoice"]);
-  apiInput.value = stored.apiUrl || "";
-  numberInput.value = stored.pendingInvoice || "";
-  if (stored.pendingInvoice) {
+function clearSettingsMessages() {
+  settingsError.textContent = "";
+  settingsStatus.textContent = "";
+}
+
+/**
+ * @param {string} text
+ * @param {boolean} isError
+ */
+function showSettingsMessage(text, isError) {
+  clearSettingsMessages();
+  if (isError) settingsError.textContent = text;
+  else settingsStatus.textContent = text;
+}
+
+async function persistSettingsFromForm() {
+  const saved = await saveSettings(chrome.storage.local, {
+    apiUrl: apiInput.value,
+    webUrl: webInput.value,
+  });
+  if (saved.saved) {
+    apiInput.value = saved.settings.apiUrl;
+    webInput.value = saved.settings.webUrl;
+    apiInput.removeAttribute("aria-invalid");
+    webInput.removeAttribute("aria-invalid");
+    showSettingsMessage("Settings saved.", false);
+    return saved;
+  }
+  apiInput.setAttribute("aria-invalid", saved.errors.apiUrl ? "true" : "false");
+  webInput.setAttribute("aria-invalid", saved.errors.webUrl ? "true" : "false");
+  showSettingsMessage(
+    [saved.errors.apiUrl, saved.errors.webUrl].filter(Boolean).join(" "),
+    true,
+  );
+  return saved;
+}
+
+async function loadStoredSettings() {
+  const stored = await loadSettings(chrome.storage.local);
+  apiInput.value = stored.apiUrl;
+  webInput.value = stored.webUrl;
+  const pending = await chrome.storage.local.get(["pendingInvoice"]);
+  if (typeof pending.pendingInvoice === "string" && pending.pendingInvoice) {
+    numberInput.value = pending.pendingInvoice;
     await chrome.storage.local.remove("pendingInvoice");
     await lookup();
   }
 }
 
-/** Host access is optional; request exactly the configured API origin on first use.
- * @param {string} apiUrl
- */
-async function ensureHostPermission(apiUrl) {
-  let origin;
-  try {
-    origin = new URL(apiUrl).origin;
-  } catch {
-    throw new Error("Enter a valid API URL, for example https://api.your-domain.com");
-  }
-  const granted = await chrome.permissions.request({ origins: [`${origin}/*`] });
-  if (!granted) throw new Error(`Access to ${origin} was not granted.`);
-}
-
 async function lookup() {
-  const apiUrl = apiInput.value.trim().replace(/\/$/, "");
+  clearSettingsMessages();
+  const resolvedApi = resolveApiBaseUrl(apiInput.value);
   const number = numberInput.value.trim().toUpperCase();
-  if (!apiUrl || !number) {
-    render(message("Enter an API URL and invoice number.", "error"));
+  if (resolvedApi.error) {
+    apiInput.setAttribute("aria-invalid", "true");
+    render(message(resolvedApi.error, "error"));
+    return;
+  }
+  apiInput.removeAttribute("aria-invalid");
+  if (!number) {
+    render(message("Enter an invoice number.", "error"));
     return;
   }
   lookupButton.disabled = true;
   render(message("Looking up…", "muted"));
   try {
-    await ensureHostPermission(apiUrl);
-    await chrome.storage.local.set({ apiUrl });
-    const response = await fetch(`${apiUrl}/v1/invoices/public/${encodeURIComponent(number)}`);
+    await ensureHostPermission(resolvedApi.url, chrome.permissions);
+    apiInput.value = resolvedApi.url;
+    await chrome.storage.local.set({ apiUrl: resolvedApi.url, settingsVersion: SETTINGS_VERSION });
+    const response = await fetch(buildInvoiceApiUrl(resolvedApi.url, number));
+    if (response.status === 404) {
+      render(message("Invoice not found. Check the invoice number and API URL.", "error"));
+      return;
+    }
     if (!response.ok) {
-      render(message(`Invoice not found (HTTP ${response.status}).`, "error"));
+      render(message(`Lookup failed (HTTP ${response.status}).`, "error"));
       return;
     }
     const invoice = await response.json();
@@ -123,26 +173,59 @@ async function lookup() {
       const copy = document.createElement("button");
       copy.className = "secondary";
       copy.textContent = "Copy checkout link";
+      const copyStatus = document.createElement("div");
+      copyStatus.className = "muted";
+      /**
+       * @param {string} text
+       * @param {boolean} isError
+       */
+      const setCopyMessage = (text, isError) => {
+        copyStatus.className = isError ? "error" : "ok";
+        copyStatus.setAttribute("role", isError ? "alert" : "status");
+        copyStatus.setAttribute("aria-live", isError ? "assertive" : "polite");
+        copyStatus.textContent = text;
+      };
       copy.addEventListener("click", async () => {
-        const stored = await chrome.storage.local.get(["webUrl"]);
-        const webUrl = (stored.webUrl || "https://wpay-web.vercel.app").replace(/\/$/, "");
-        await navigator.clipboard.writeText(`${webUrl}/?invoice=${encodeURIComponent(view.number)}`);
-        copy.textContent = "Copied";
+        const resolvedCheckout = resolveCheckoutBaseUrl(webInput.value);
+        if (resolvedCheckout.error) {
+          webInput.setAttribute("aria-invalid", "true");
+          setCopyMessage(resolvedCheckout.error, true);
+          return;
+        }
+        webInput.removeAttribute("aria-invalid");
+        try {
+          const link = buildCheckoutLink(resolvedCheckout.url, String(invoice.number));
+          await navigator.clipboard.writeText(link);
+          webInput.value = resolvedCheckout.url;
+          await chrome.storage.local.set({
+            webUrl: resolvedCheckout.url,
+            settingsVersion: SETTINGS_VERSION,
+          });
+          copy.textContent = "Copied";
+          setCopyMessage("Checkout link copied to clipboard.", false);
+        } catch (cause) {
+          const detail = cause instanceof Error ? cause.message : String(cause);
+          copy.textContent = "Copy failed";
+          setCopyMessage(`Could not copy the checkout link: ${detail}`, true);
+        }
       });
-      card.appendChild(copy);
+      card.append(copy, copyStatus);
     }
     render(card);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    render(message(`Request failed: ${detail}`, "error"));
+    render(message(detail, "error"));
   } finally {
     lookupButton.disabled = false;
   }
 }
 
+saveButton.addEventListener("click", () => {
+  void persistSettingsFromForm();
+});
 lookupButton.addEventListener("click", () => void lookup());
 numberInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") void lookup();
 });
 
-void loadSettings();
+void loadStoredSettings();

@@ -108,6 +108,62 @@ Chromium build). The CI `browser` job runs the same suite. These tests exercise
 the UI and wallet adapter contract; they do not load the real Freighter
 extension or submit to Testnet.
 
+### Full-stack browser E2E
+
+The mocked specs above stay fast and unchanged. A separate deterministic suite
+exercises the real local stack end to end:
+
+```bash
+# Postgres and Redis must be reachable with the default URLs
+# postgresql://wpay:wpay@localhost:5432/wpay and redis://localhost:6379.
+pnpm install
+pnpm db:generate
+pnpm --filter @wpay/database migrate
+pnpm exec playwright install --with-deps chromium
+pnpm test:browser:fullstack
+```
+
+`playwright.fullstack.config.ts` starts five local processes with no external
+network access or Testnet funds:
+
+- **stub RPC** (`tests/fullstack/stub-rpc.cjs`) on `127.0.0.1:4200`: implements
+  the Soroban JSON-RPC methods used by the API (accounts, simulation,
+  submission, transaction status, ledger headers and contract events) and
+  synthesises a `payment` event only for a signed `create_payment` invocation
+  targeting the deterministic payment router ID.
+- **API** on `localhost:4100`: built from `apps/api` and pointed at the stub,
+  with migrations already applied, `NODE_ENV=test`, Redis rate limiting enabled
+  with a high test quota, and the webhook worker disabled.
+- **web** (`3100`), **merchant dashboard** (`3101`) and **admin dashboard**
+  (`3102`): Next dev servers built from the workspace packages once by
+  `tests/fullstack/prepare.mjs`.
+
+Each test installs a mocked `window.freighter` whose `signTransaction` signs
+real XDR envelopes with a deterministic test keypair and whose `signMessage`
+signs wallet challenges. Six single-worker tests cover:
+
+1. Wallet sign-in and merchant onboarding (`PENDING`, no registry id) with
+   persisted user, merchant and audit assertions.
+2. Email login for a seeded active merchant, invoice creation and payment link
+   creation through the dashboard, with Prisma and audit assertions.
+3. Public checkout invoice lookup, fee breakdown, QR code, wallet connect,
+   sign/submit/confirm against the stub RPC and profile receipt, asserting the
+   settled payment row, paid invoice, audit entry and public invoice API.
+4. Public payment link preview and redemption into a new linked invoice,
+   including the incremented redemption count.
+5. Operator login, health/indexer views, approving a pending merchant and
+   resolving an indexer failure, with API and audit assertions.
+6. Validation and authorization errors: unknown invoice, paused link,
+   non-operator API 403 and admin denial, and rejected merchant sign-in.
+
+Test data is cleaned before and after every test (including audit rows,
+wallet nonces and indexer fixtures) and the Prisma client is closed in
+`afterAll`. Traces on failure go to `test-results/`; service logs go to
+`.logs/`. CI runs the same suite in the bounded `browser-fullstack` job
+(25-minute job timeout, 18-minute test step) and uploads traces and logs on
+failure. Local run measured 2026-12-16: **6 passed (1.4 min)** with Playwright
+1.65 and Chromium.
+
 ## Soroban resource measurements
 
 Local metering uses the test host's cost estimate, so the numbers are
