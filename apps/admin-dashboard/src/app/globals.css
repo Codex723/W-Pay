@@ -4,8 +4,10 @@
   padding: 24px;
 }
 .admin-login {
-  max-width: 420px;
+  width: 100%;
+  max-width: 452px;
   margin: 80px auto;
+  padding: 0 16px;
 }
 .admin-tabs {
   display: flex;
@@ -14,12 +16,17 @@
   flex-wrap: wrap;
 }
 .admin-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   padding: 8px 14px;
   border-radius: 999px;
   border: 1px solid var(--wp-border);
   background: transparent;
   color: var(--wp-muted);
   cursor: pointer;
+  touch-action: manipulation;
   font-size: 14px;
   min-height: 44px;
 }
@@ -47,4 +54,13 @@
   border: 1px solid var(--wp-border);
   border-radius: 8px;
   padding: 10px;
+}
+
+@media (max-width: 640px) {
+  .admin-shell {
+    padding: 16px;
+  }
+  .admin-login {
+    margin: 40px auto;
+  }
 }

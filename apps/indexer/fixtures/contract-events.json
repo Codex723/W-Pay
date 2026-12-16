@@ -1,0 +1,445 @@
+{
+  "schema_version": 1,
+  "generated_by": "wpay-event-fixtures",
+  "events": [
+    {
+      "id": "paymentRouter.payment",
+      "contract": "paymentRouter",
+      "kind": "payment",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAdwYXltZW50AA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAAEAAAAEgAAAAFPbgrGMFe0cT5mrggJJD8o7rwlFsRO7qoTx/PmCCko/AAAAAUAAAAAAAAAAQAAAAoAAAAAAAAAAAAAAAAAACcQAAAACgAAAAAAAAAAAAAAAAAAAPo="
+    },
+    {
+      "id": "paymentRouter.refund",
+      "contract": "paymentRouter",
+      "kind": "refund",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAZyZWZ1bmQAAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAADAAAAEgAAAAGIo9BhXjCgektuAM+I5Mo6fXwiYgSZsaIZcG9BaMeduQAAAAoAAAAAAAAAAAAAAAAAAAfQAAAACgAAAAAAAAAAAAAAAAAAB9A="
+    },
+    {
+      "id": "refundManager.request",
+      "contract": "refundManager",
+      "kind": "request",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAdyZXF1ZXN0AA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAABQAAAAAAAAABAAAACgAAAAAAAAAAAAAAAAAAAfQ="
+    },
+    {
+      "id": "refundManager.reject",
+      "contract": "refundManager",
+      "kind": "reject",
+      "shape": "address",
+      "topics": [
+        "AAAADwAAAAZyZWplY3QAAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEgAAAAGteVBAsnB86Vg9NQB259xP6Wh7aKlIda7nsGmjUnrwUg=="
+    },
+    {
+      "id": "refundManager.approve",
+      "contract": "refundManager",
+      "kind": "approve",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAdhcHByb3ZlAA==",
+        "AAAABQAAAAAAAAAC"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAEgAAAAGteVBAsnB86Vg9NQB259xP6Wh7aKlIda7nsGmjUnrwUgAAAAoAAAAAAAAAAAAAAAAAAALu"
+    },
+    {
+      "id": "escrowManager.escrow",
+      "contract": "escrowManager",
+      "kind": "escrow",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAZlc2Nyb3cAAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAAEAAAAEgAAAAFPbgrGMFe0cT5mrggJJD8o7rwlFsRO7qoTx/PmCCko/AAAABIAAAABoxYr6uyji4ytY3nGinnjfVZvpud7Sc8R+mdWbopnPOsAAAAKAAAAAAAAAAAAAAAAAAAD6AAAAAUAAAAAAAATiA=="
+    },
+    {
+      "id": "escrowManager.release",
+      "contract": "escrowManager",
+      "kind": "release",
+      "shape": "address",
+      "topics": [
+        "AAAADwAAAAdyZWxlYXNlAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEgAAAAFPbgrGMFe0cT5mrggJJD8o7rwlFsRO7qoTx/PmCCko/A=="
+    },
+    {
+      "id": "escrowManager.refund",
+      "contract": "escrowManager",
+      "kind": "refund",
+      "shape": "address",
+      "topics": [
+        "AAAADwAAAAZyZWZ1bmQAAA==",
+        "AAAABQAAAAAAAAAC"
+      ],
+      "value": "AAAAEgAAAAFPbgrGMFe0cT5mrggJJD8o7rwlFsRO7qoTx/PmCCko/A=="
+    },
+    {
+      "id": "escrowManager.dispute",
+      "contract": "escrowManager",
+      "kind": "dispute",
+      "shape": "address",
+      "topics": [
+        "AAAADwAAAAdkaXNwdXRlAA==",
+        "AAAABQAAAAAAAAAD"
+      ],
+      "value": "AAAAEgAAAAFPbgrGMFe0cT5mrggJJD8o7rwlFsRO7qoTx/PmCCko/A=="
+    },
+    {
+      "id": "escrowManager.resolve_release",
+      "contract": "escrowManager",
+      "kind": "resolve",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAdyZXNvbHZlAA==",
+        "AAAABQAAAAAAAAAD"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAEgAAAAHHO2gBk/J4f8JAm6zcMahAivb3zt4RZo7UsBN9ExSjuQAAAAAAAAAB"
+    },
+    {
+      "id": "escrowManager.resolve_refund",
+      "contract": "escrowManager",
+      "kind": "resolve",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAdyZXNvbHZlAA==",
+        "AAAABQAAAAAAAAAE"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAEgAAAAHHO2gBk/J4f8JAm6zcMahAivb3zt4RZo7UsBN9ExSjuQAAAAAAAAAA"
+    },
+    {
+      "id": "invoiceManager.invoice",
+      "contract": "invoiceManager",
+      "kind": "invoice",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAdpbnZvaWNlAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAADAAAAEgAAAAEdpYa8fC5O2gOY7caIQAbrZTbKPkRuEp5+R4zfmEnh0QAAAAUAAAAAAAAAAQAAAAoAAAAAAAAAAAAAAAAAAAfQ"
+    },
+    {
+      "id": "invoiceManager.paid",
+      "contract": "invoiceManager",
+      "kind": "paid",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAARwYWlk",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAEgAAAAFPbgrGMFe0cT5mrggJJD8o7rwlFsRO7qoTx/PmCCko/AAAAAUAAAAAAAAAAQ=="
+    },
+    {
+      "id": "invoiceManager.cancel",
+      "contract": "invoiceManager",
+      "kind": "cancel",
+      "shape": "address",
+      "topics": [
+        "AAAADwAAAAZjYW5jZWwAAA==",
+        "AAAABQAAAAAAAAAC"
+      ],
+      "value": "AAAAEgAAAAEdpYa8fC5O2gOY7caIQAbrZTbKPkRuEp5+R4zfmEnh0Q=="
+    },
+    {
+      "id": "invoiceManager.expire",
+      "contract": "invoiceManager",
+      "kind": "expire",
+      "shape": "u64",
+      "topics": [
+        "AAAADwAAAAZleHBpcmUAAA==",
+        "AAAABQAAAAAAAAAD"
+      ],
+      "value": "AAAABQAAAAAAAAXc"
+    },
+    {
+      "id": "subscriptionManager.plan",
+      "contract": "subscriptionManager",
+      "kind": "plan",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAARwbGFu",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAABQAAAAAAAAABAAAACgAAAAAAAAAAAAAAAAAAA+g="
+    },
+    {
+      "id": "subscriptionManager.subscribe",
+      "contract": "subscriptionManager",
+      "kind": "subscribe",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAlzdWJzY3JpYmUAAAA=",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAADAAAABQAAAAAAAAABAAAAEgAAAAHWXn7uiaL4hRB0GZlHoL0G63lQ3O8re8WBGTB8xT+5XAAAAAMAAAAD"
+    },
+    {
+      "id": "subscriptionManager.planact_false",
+      "contract": "subscriptionManager",
+      "kind": "planact",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAdwbGFuYWN0AA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAEgAAAAEdpYa8fC5O2gOY7caIQAbrZTbKPkRuEp5+R4zfmEnh0QAAAAAAAAAA"
+    },
+    {
+      "id": "subscriptionManager.planact_true",
+      "contract": "subscriptionManager",
+      "kind": "planact",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAdwbGFuYWN0AA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAEgAAAAEdpYa8fC5O2gOY7caIQAbrZTbKPkRuEp5+R4zfmEnh0QAAAAAAAAAB"
+    },
+    {
+      "id": "subscriptionManager.charge",
+      "contract": "subscriptionManager",
+      "kind": "charge",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAZjaGFyZ2UAAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAAwAAAAIAAAAKAAAAAAAAAAAAAAAAAAAD6A=="
+    },
+    {
+      "id": "subscriptionManager.cancel",
+      "contract": "subscriptionManager",
+      "kind": "cancel",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAZjYW5jZWwAAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAEgAAAAHWXn7uiaL4hRB0GZlHoL0G63lQ3O8re8WBGTB8xT+5XAAAAAoAAAAAAAAAAAAAAAAAAAPo"
+    },
+    {
+      "id": "settlementManager.open",
+      "contract": "settlementManager",
+      "kind": "open",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAARvcGVu",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAADAAAAEgAAAAFI8ba4vA1g9xQN1JthIPuvPNurKtrupjExPZ8LrpUy8QAAAAUAAAAAAAAAAAAAAAUAAAAAAAAOEA=="
+    },
+    {
+      "id": "settlementManager.entry",
+      "contract": "settlementManager",
+      "kind": "entry",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAVlbnRyeQAAAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAEgAAAAGjFivq7KOLjK1jecaKeeN9Vm+m53tJzxH6Z1Zuimc86wAAAAoAAAAAAAAAAAAAAAAAAAD6"
+    },
+    {
+      "id": "settlementManager.close",
+      "contract": "settlementManager",
+      "kind": "close",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAVjbG9zZQAAAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAAwAAAAEAAAAKAAAAAAAAAAAAAAAAAAAA+g=="
+    },
+    {
+      "id": "settlementManager.fund",
+      "contract": "settlementManager",
+      "kind": "fund",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAARmdW5k",
+        "AAAAEgAAAAFI8ba4vA1g9xQN1JthIPuvPNurKtrupjExPZ8LrpUy8Q=="
+      ],
+      "value": "AAAAEAAAAAEAAAADAAAAEgAAAAFPbgrGMFe0cT5mrggJJD8o7rwlFsRO7qoTx/PmCCko/AAAAAoAAAAAAAAAAAAAAAAAAAH0AAAACgAAAAAAAAAAAAAAAAAAAfQ="
+    },
+    {
+      "id": "settlementManager.execute",
+      "contract": "settlementManager",
+      "kind": "execute",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAdleGVjdXRlAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAAEgAAAAGNhyqS2lZPFuIofIOThKNSPlQnG0PIKmiEPO4AYvtR9AAAAAoAAAAAAAAAAAAAAAAAAAD6"
+    },
+    {
+      "id": "settlementManager.cancel",
+      "contract": "settlementManager",
+      "kind": "cancel",
+      "shape": "address",
+      "topics": [
+        "AAAADwAAAAZjYW5jZWwAAA==",
+        "AAAABQAAAAAAAAAC"
+      ],
+      "value": "AAAAEgAAAAGNhyqS2lZPFuIofIOThKNSPlQnG0PIKmiEPO4AYvtR9A=="
+    },
+    {
+      "id": "merchantRegistry.register",
+      "contract": "merchantRegistry",
+      "kind": "register",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAhyZWdpc3Rlcg=="
+      ],
+      "value": "AAAAEAAAAAEAAAACAAAABQAAAAAAAAABAAAAEgAAAAEdpYa8fC5O2gOY7caIQAbrZTbKPkRuEp5+R4zfmEnh0Q=="
+    },
+    {
+      "id": "merchantRegistry.approve",
+      "contract": "merchantRegistry",
+      "kind": "approve",
+      "shape": "address",
+      "topics": [
+        "AAAADwAAAAdhcHByb3ZlAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEgAAAAGNhyqS2lZPFuIofIOThKNSPlQnG0PIKmiEPO4AYvtR9A=="
+    },
+    {
+      "id": "merchantRegistry.suspend",
+      "contract": "merchantRegistry",
+      "kind": "suspend",
+      "shape": "address",
+      "topics": [
+        "AAAADwAAAAdzdXNwZW5kAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEgAAAAGNhyqS2lZPFuIofIOThKNSPlQnG0PIKmiEPO4AYvtR9A=="
+    },
+    {
+      "id": "merchantRegistry.settle",
+      "contract": "merchantRegistry",
+      "kind": "settle",
+      "shape": "address",
+      "topics": [
+        "AAAADwAAAAZzZXR0bGUAAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEgAAAAGm8bCC1LIVRRTEmttfq22VrHwN6JTBVpobjzu0beQp+Q=="
+    },
+    {
+      "id": "merchantRegistry.close",
+      "contract": "merchantRegistry",
+      "kind": "close",
+      "shape": "address",
+      "topics": [
+        "AAAADwAAAAVjbG9zZQAAAA==",
+        "AAAABQAAAAAAAAAB"
+      ],
+      "value": "AAAAEgAAAAEdpYa8fC5O2gOY7caIQAbrZTbKPkRuEp5+R4zfmEnh0Q=="
+    },
+    {
+      "id": "shape.scalar",
+      "contract": "shape",
+      "kind": "shape",
+      "shape": "i128",
+      "topics": [
+        "AAAADwAAAAVzaGFwZQAAAA==",
+        "AAAADwAAAAZzY2FsYXIAAA=="
+      ],
+      "value": "AAAACv///////////////////9Y="
+    },
+    {
+      "id": "shape.map",
+      "contract": "shape",
+      "kind": "shape",
+      "shape": "map",
+      "topics": [
+        "AAAADwAAAAVzaGFwZQAAAA==",
+        "AAAADwAAAANtYXAA"
+      ],
+      "value": "AAAAEQAAAAEAAAACAAAADwAAAAZhbW91bnQAAAAAAAoAAAAAAAAAAAAAAAAHW80VAAAADwAAAANmZWUAAAAACgAAAAAAAAAAAAAAAAAAAAc="
+    },
+    {
+      "id": "shape.tuple",
+      "contract": "shape",
+      "kind": "shape",
+      "shape": "vec",
+      "topics": [
+        "AAAADwAAAAVzaGFwZQAAAA==",
+        "AAAADwAAAAV0dXBsZQAAAA=="
+      ],
+      "value": "AAAAEAAAAAEAAAADAAAABQAAAAAAAAAJAAAACgAAAAAAAAAAAAAAAAAAE4gAAAAAAAAAAQ=="
+    },
+    {
+      "id": "shape.bytes",
+      "contract": "shape",
+      "kind": "shape",
+      "shape": "bytes",
+      "topics": [
+        "AAAADwAAAAVzaGFwZQAAAA==",
+        "AAAADwAAAAVieXRlcwAAAA=="
+      ],
+      "value": "AAAADQAAAATerb7v"
+    },
+    {
+      "id": "shape.i128",
+      "contract": "shape",
+      "kind": "shape",
+      "shape": "i128",
+      "topics": [
+        "AAAADwAAAAVzaGFwZQAAAA==",
+        "AAAADwAAAARpMTI4"
+      ],
+      "value": "AAAACgAAAAAAAAAAfOZsUOKEAAA="
+    },
+    {
+      "id": "shape.symbol",
+      "contract": "shape",
+      "kind": "shape",
+      "shape": "symbol",
+      "topics": [
+        "AAAADwAAAAVzaGFwZQAAAA==",
+        "AAAADwAAAAZzeW1ib2wAAA=="
+      ],
+      "value": "AAAADwAAAAdwYXltZW50AA=="
+    },
+    {
+      "id": "shape.optional_some",
+      "contract": "shape",
+      "kind": "shape",
+      "shape": "u64",
+      "topics": [
+        "AAAADwAAAAVzaGFwZQAAAA==",
+        "AAAADwAAAAhvcHRpb25hbA=="
+      ],
+      "value": "AAAABQAAAAAAAAAq"
+    },
+    {
+      "id": "shape.optional_none",
+      "contract": "shape",
+      "kind": "shape",
+      "shape": "void",
+      "topics": [
+        "AAAADwAAAAVzaGFwZQAAAA==",
+        "AAAADwAAAAhvcHRpb25hbA=="
+      ],
+      "value": "AAAAAQ=="
+    }
+  ]
+}

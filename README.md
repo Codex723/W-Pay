@@ -212,10 +212,11 @@ See [ROADMAP.md](ROADMAP.md), [docs/ULTIMATE_GAP_ANALYSIS.md](docs/ULTIMATE_GAP_
   and expired-invoice calls were rejected. Evidence is in
   [docs/TESTNET_VERIFICATION.md](docs/TESTNET_VERIFICATION.md); this is not a
   Freighter run and not the hosted API.
-- Wallet flows are implemented with Freighter connect/sign/submit. Nine
-  Playwright tests mock the provider and API (checkout, fee disclosure, failed
-  submission, landing page, merchant dashboard, admin dashboard); real-extension
-  signing is not covered by CI.
+- Wallet flows are implemented with Freighter connect/sign/submit. Ninety
+  Playwright tests run across 20 projects (desktop Chromium/Firefox/WebKit and
+  360px mobile Chromium/WebKit) and mock the provider and API for checkout,
+  payment links, merchant dashboard, admin dashboard and the mobile PWA;
+  real-extension signing is not covered by CI.
 - The mobile app is a read-only PWA (no wallet signing), and the extension does
   not sign transactions.
 - Refund approval records the decision without fabricating a transaction:
@@ -341,7 +342,7 @@ Full instructions: [docs/INSTALL.md](docs/INSTALL.md).
 | Settlement automation (Testnet) | supervised API maintenance | real claim, batch and four `SUCCESS` on-chain transactions; see `deployments/testnet-invoice-automation.json` |
 | Indexer replay/consistency | Postgres integration suite | replay from an earlier ledger inserted one event, skipped it on rerun, and reported the malformed event plus projection invariant |
 | Indexer Testnet catch-up | maintenance against scratch DB + Testnet | 19 events fetched/inserted, 12 projections applied, 0 failures; checkpoints advanced; 4 expected dead letters resolved; stable pass 0/0/0 |
-| Browser tests | `pnpm test:browser` | 9 passed on 2026-11-23: checkout 5, merchant dashboard 2, admin dashboard 2 (mocked Freighter + API) |
+| Browser tests | `pnpm test:browser` | 90 passed on 2026-12-16 across 20 projects (checkout 40, merchant 15, admin 15, mobile PWA 20; Chromium/Firefox/WebKit desktop and Chromium/WebKit 360px mobile; mocked Freighter + API) |
 | Web build + QR | `pnpm --filter @wpay/web build` | pass on 2026-12-04; QR component bundled (not camera-scanned) |
 | SEP-1 file | `curl -I …/.well-known/stellar.toml` | 2026-12-04: `200`, `Content-Type: text/plain; charset=utf-8` from `next start` |
 | Real Freighter checkout | `xvfb-run -a pnpm test:e2e:freighter` | **5/5 passed 2026-11-23** with Varial 5.53.0; payment tx `c21ae165…0092` ledger `5881013`, invoice `PAID`, payment `SETTLED`; not a CI/hosted run |

@@ -18,6 +18,31 @@ const checkout = resolveCheckoutBaseUrl(viteEnv?.VITE_CHECKOUT_URL, "VITE_CHECKO
 
 const api = new WPayApi({ baseUrl: resolved.url });
 
+async function writeClipboard(text: string): Promise<void> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    // Some iOS/WebKit and embedded webviews reject the async clipboard API.
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } finally {
+    document.body.removeChild(area);
+  }
+  if (!copied) throw new Error("clipboard unavailable");
+}
+
 export function App(): React.ReactElement {
   const [number, setNumber] = useState("");
   const [invoice, setInvoice] = useState<PublicInvoiceRecord | null>(null);
@@ -79,7 +104,7 @@ export function App(): React.ReactElement {
     }
     const url = buildCheckoutLink(checkout.url, invoice.number);
     try {
-      await navigator.clipboard.writeText(url);
+      await writeClipboard(url);
       setCopied(true);
       setError(null);
     } catch {

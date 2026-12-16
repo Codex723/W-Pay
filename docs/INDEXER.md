@@ -72,6 +72,31 @@ For each configured contract (`Indexer.ingestContract`):
 | `settlement_opened` / `closed` / `executed` / `cancelled` | Link and advance settlement window |
 | merchant registered/status/settlement | Link `registryId`, update status/settlement address |
 
+### Event fixtures and drift checks
+
+The decoder tests consume contract-generated fixtures checked in at
+`apps/indexer/fixtures/contract-events.json` (`decode.fixtures.test.ts`), not
+only hand-built ScVal payloads. Fixtures are produced by
+`packages/contracts/event-fixtures`, which invokes the real contracts on the
+Soroban test host and records each emitted event's base64-XDR topics and value.
+They cover every event from the seven indexed contracts plus scalar, map,
+tuple, bytes, i128, symbol and optional payload shapes.
+
+Keep fixtures synchronized with contract event schemas:
+
+```bash
+pnpm contracts:fixtures        # regenerate after intentional event changes
+pnpm contracts:fixtures:check  # CI check; fails on topic/data drift
+pnpm --filter @wpay/indexer test
+```
+
+The contracts CI job runs `contracts:fixtures:check`; the JavaScript job runs
+the fixture-consuming decoder tests. Contract changes that are not reflected in
+the checked-in fixture fail the Rust check, and a regenerated fixture with a
+stale decoder fails the TypeScript tests. See
+[docs/CONTRACTS.md](CONTRACTS.md#events) for event schema ownership and the
+update workflow.
+
 ### Terminal-state protection
 
 Retries and out-of-order replays must not move a record backwards. Projections
@@ -181,8 +206,10 @@ between chain balances and dashboard totals.
 - The RPC range workaround (`endLedger = startLedger + 5`) can re-fetch events
   that are deduplicated by the unique index; it does not lose them. An expired
   cursor does the same when falling back to the recorded ledger.
-- Event schemas are decoded by topic order. A contract event shape change
-  requires updating `decode.ts` and tests.
+- Event schemas are decoded by topic order and checked by generated fixtures.
+  A contract event shape change requires regenerating
+  `apps/indexer/fixtures/contract-events.json` and updating `decode.ts` and its
+  tests; `pnpm contracts:fixtures:check` fails until the fixture is regenerated.
 - Ambiguous projections are skipped rather than guessed; they need operator
   reconciliation or a later retry once the matching local record exists.
 - Malformed events and projection-planning errors are dead-lettered and only

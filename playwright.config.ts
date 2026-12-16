@@ -15,7 +15,12 @@ export default defineConfig({
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? "github" : "list",
+  reporter: process.env.CI
+    ? [
+        ["github"],
+        ["html", { outputFolder: "playwright-report", open: "never" }],
+      ]
+    : "list",
   use: {
     trace: "retain-on-failure",
     // Container /dev/shm is often 64 MB; renderer pages can crash while loading dev chunks.
@@ -61,6 +66,13 @@ export default defineConfig({
     {
       command: `${build} && pnpm --filter @wpay/extension build && node tests/playwright/static-server.mjs apps/extension/dist 3104`,
       url: "http://localhost:3104/popup.html",
+      timeout: 300_000,
+      reuseExistingServer: !process.env.CI,
+      env,
+    },
+    {
+      command: `${build} && pnpm --filter @wpay/mobile preview --host 127.0.0.1 --port 5173`,
+      url: "http://127.0.0.1:5173",
       timeout: 300_000,
       reuseExistingServer: !process.env.CI,
       env,

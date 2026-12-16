@@ -29,7 +29,17 @@ non-root contract authorizes the outer call. Refund tests therefore authorize
 with the merchant settlement address explicitly.
 
 Integration tests (`packages/contracts/integration-tests`) run as part of the
-same `cargo test` invocation.
+same `cargo test` invocation. `packages/contracts/event-fixtures` generates the
+checked-in Soroban event snapshots consumed by the indexer decoder tests:
+
+```bash
+pnpm contracts:fixtures        # regenerate apps/indexer/fixtures/contract-events.json
+pnpm contracts:fixtures:check  # verify checked-in fixtures match contract emits
+```
+
+The fixture test fails when the contracts emit a different topic/value layout;
+the indexer fixture tests fail when the decoder or projection expectations no
+longer match the generated events.
 
 ## TypeScript tests
 
@@ -42,12 +52,12 @@ pnpm test
 | Package | Tests | Focus |
 | --- | --- | --- |
 | `@wpay/api` | 206 | Access rules, API keys, cookie/CSRF session refresh with rotation and reuse revocation, production config fail-closed checks, validation, error envelope, rate-limit stores, webhook signature/retry/DLQ and concurrent claim, URL guard, settlement batches, memo-bound payment/invoice verification, merchant fee/ownership enforcement, settlement executor open/add/close/execute, resume, budget and mismatch paths, automatic settlement claiming/backoff/reconciliation, indexer replay/consistency endpoints, plus real-Postgres integration flows for payments, refunds, subscriptions, settlements, indexer operations and webhooks |
-| `@wpay/indexer` | 37 | Event decoding, projections for every domain, terminal-state protection on replay, duplicate-event scoping, replay resume semantics, `jsonSafe`, token hashing, checkpoints, durable/expired cursors, dead-letter retry/recovery, bounded historical replay, consistency invariants |
+| `@wpay/indexer` | 42 | Contract-generated event-fixture decoding and drift coverage, event decoding, projections for every domain, terminal-state protection on replay, duplicate-event scoping, replay resume semantics, `jsonSafe`, token hashing, checkpoints, durable/expired cursors, dead-letter retry/recovery, bounded historical replay, consistency invariants |
 | `@wpay/sdk` | 15 | HTTP client (credentials included, CSRF header, no refresh token in body, GET query never sent as a body), automatic refresh retry, call builders (including settlement windows), Soroban gateway, wallet signers |
 | `@wpay/hooks` | 9 | Freighter network passphrase/name matching and refusal to sign on a mismatched network |
 | `@wpay/shared` | 10 | Cursor encoding, webhook HMAC/verification, wallet messages, error mapping |
 | `@wpay/e2e` | 10 (+2 skipped) | Env-name mapping vs `.env.example`, fee/amount parity, call construction, wallet message, webhook tamper tests; live-API tests skip unless `WPAY_E2E_API_URL` is set |
-| `@wpay/database` | 4 | Cursor paging, bigint serialization, migration helpers |
+| `@wpay/database` | 4 | Cursor paging, bigint serialization, migration helpers; dedicated forward-migration suite via `pnpm test:migrations` |
 
 Without `DATABASE_URL`, the Postgres-backed files report as skipped rather than
 failing. To execute them all:
@@ -69,6 +79,82 @@ to in-process counters), but `/health` then reports `degraded` and readiness
 returns 503 by design, so the health assertion that expects `ok` only passes
 when the dependency is actually up.
 
+### Forward-migration regression tests
+
+```bash
+pnpm test:migrations
+```
+
+The suite in `packages/database/src/migrations.integration.test.ts` applies every
+Prisma migration to a freshly populated database and verifies that existing
+rows, relationships, defaults, indexes, and constraints survive:
+
+1. `0001_init` is applied to a new scratch database and representative rows are
+   seeded into all 18 baseline tables.
+2. `0002_blockchain_links` through `0009_payment_links` are copied and deployed
+   one at a time with `prisma migrate deploy` through a temporary migrations
+   directory. After each step the test compares a stored baseline snapshot and
+   checks the migration's new columns, defaults, indexes, foreign keys, unique
+   constraints, nullability, and cascade/set-null behavior. This covers
+   contract links, text event indexes, dead-letter rows, settlement batches and
+   automation columns, refresh-token families, indexer cursors, and payment
+   links.
+3. `prisma migrate diff --from-migrations ... --to-schema-datamodel ... --exit-code`
+   must report no schema drift, and a deliberately modified model must make the
+   same command fail.
+4. Negative tests alter a seeded `Payment` amount and delete a seeded
+   `Notification`, proving the preservation check fails and names the changed
+   table. Failures are prefixed with `[<migration>] <assertion> failed` so the
+   broken migration and invariant are immediately visible.
+
+The runner uses no production credentials. When
+`MIGRATION_TEST_DATABASE_URL` is set it uses that disposable server; otherwise it
+reuses `DATABASE_URL` only when its host is localhost (as in CI), or starts a
+temporary `postgres:16-alpine` Docker container on a random loopback port and
+removes it when finished. The test creates and drops its own
+`wpay_mig_*`/`wpay_mig_shadow_*` databases per run, so it requires a role with
+`CREATEDB`. The CI `javascript` job runs `pnpm test:migrations` after Prisma
+generate/migrate with a 10-minute step timeout.
+
+#### Adding a migration
+
+1. Add `packages/database/prisma/migrations/<number>_<name>/migration.sql`.
+2. Add the directory name to `MIGRATIONS` in
+   `packages/database/src/migrations.integration.test.ts`. `beforeAll` fails
+   with an explicit reminder when a migration directory is missing from that
+   list.
+3. Add an `it(...)` stage that calls `applyMigration(stage)` and asserts the
+   new behavior with the existing helpers: `assertBaselinePreserved`,
+   `assertColumn`, `assertIndexes`, `assertForeignKey`, and `expectRejected`.
+   Seed or update temp rows inside the stage for new tables/columns; keep
+   0001 seed rows covering every pre-existing entity and adjust
+   `BASELINE_TABLES` only if a baseline column changes as part of an
+   intentional migration.
+4. Run `pnpm test:migrations` locally before opening the PR. The drift check
+   also fails if `schema.prisma` and migrations disagree.
+
+#### Operator validation on a populated backup copy
+
+Before applying a migration to production, restore the latest verified backup
+(or a sanitized snapshot) into an isolated scratch Postgres instance and
+validate the same forward path there:
+
+1. Record baseline counts and money invariants on the restored copy before
+   migrating (for example `SELECT COUNT(*), COALESCE(SUM("amount"), 0) FROM
+   "Payment"` and equivalent checks for `Invoice`, `Refund`, `Escrow`,
+   `SettlementWindow`, and `SettlementEntry`).
+2. Run `pnpm test:migrations` first to prove the repository's full migration
+   chain and schema drift check pass on a clean database.
+3. Apply migrations to the restored copy with
+   `DATABASE_URL='postgresql://...' pnpm db:migrate`, then re-run the same
+   counts/sums and confirm existing rows are unchanged, new columns have their
+   documented defaults, and `_prisma_migrations` lists the expected applied
+   migrations. Re-run `pnpm db:migrate` once to confirm it is idempotent.
+4. Exercise the application's read-only health/consistency checks against the
+   migrated copy, then discard the scratch instance. Never use the production
+   connection string for this validation and take a fresh backup immediately
+   before applying the migration to production.
+
 ### Coverage
 
 ```bash
@@ -83,7 +169,7 @@ are enforced by review, not by a coverage threshold in CI.
 ### Playwright browser flow
 
 ```bash
-pnpm exec playwright install --with-deps chromium
+pnpm exec playwright install --with-deps chromium firefox webkit
 pnpm test:browser
 ```
 
@@ -533,7 +619,12 @@ keyless OIDC, then verifies signatures before Helm upgrade.
 - Mainnet execution, real funds, or any external audit.
 - The real Freighter extension in a browser. The Playwright suite mocks the
   provider; the adapter and signing helpers are unit tested. The Testnet invoice
-  run used generated keypairs through the SDK.
+  run used generated keypairs through the SDK. Real-extension signing is covered
+  only by the opt-in `pnpm test:e2e:freighter` Chromium run, not CI.
+- Real iOS Safari, Android Chrome or Firefox Android devices. The Playwright
+  matrix approximates mobile engines with pinned 360×800 profiles; physical
+  devices, native wallet apps, PWA install/offline behavior and pixel snapshots
+  are not part of CI.
 - Real-wallet Testnet submission from the browser (the API-side Testnet E2E runs
   are recorded in `deployments/testnet-e2e.json` and
   `deployments/testnet-invoice-e2e.json`, but neither loads Freighter).

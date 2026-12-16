@@ -342,7 +342,8 @@ export function planEvent(contractName: ContractName, event: DecodedEvent): Proj
         return {
           type: "refund.rejected",
           contractRefundId,
-          settlement: asString(args[0]),
+          // The contract publishes the settlement address as a scalar payload.
+          settlement: asString(args[0] ?? event.data),
           txHash,
           ledger,
         };
@@ -556,7 +557,8 @@ export function planEvent(contractName: ContractName, event: DecodedEvent): Proj
       }
       if (event.kind === "settle") {
         const registryId = asBigIntString(topic);
-        const settlement = asString(args[0]);
+        // The contract publishes the new settlement address as a scalar payload.
+        const settlement = asString(args[0] ?? event.data);
         if (!registryId || !settlement) return null;
         return { type: "merchant.settlement", registryId, settlement, txHash, ledger };
       }

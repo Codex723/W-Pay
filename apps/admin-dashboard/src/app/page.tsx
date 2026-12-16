@@ -576,9 +576,18 @@ function IndexerPanel({ api }: { api: WPayApi }): React.ReactElement {
                   <td>{checkpoint.lastLedger}</td>
                   <td>{new Date(checkpoint.updatedAt).toLocaleString()}</td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {status.checkpoints.map((checkpoint) => (
+                  <tr key={checkpoint.contractId}>
+                    <td className="wp-mono">{checkpoint.contractId.slice(0, 14)}…</td>
+                    <td>{checkpoint.lastLedger}</td>
+                    <td>{new Date(checkpoint.updatedAt).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <EmptyState title="No checkpoints" description="The indexer writes one per contract after each batch." />
         )}
@@ -614,9 +623,25 @@ function IndexerPanel({ api }: { api: WPayApi }): React.ReactElement {
                     </Button>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {failures.map((failure) => (
+                  <tr key={failure.id}>
+                    <td className="wp-mono">{failure.contractId.slice(0, 10)}…</td>
+                    <td>{failure.ledger}</td>
+                    <td>{failure.kind}</td>
+                    <td>{failure.reason}</td>
+                    <td>{failure.attempts}</td>
+                    <td>
+                      <Button small variant="secondary" onClick={() => void resolve(failure.id)}>
+                        Mark resolved
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>

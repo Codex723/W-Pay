@@ -30,7 +30,7 @@ apps/
   extension/           MV3 browser extension invoice shortcut
 packages/
   contracts/           16 Soroban crates (Rust) + integration-tests crate
-  database/            Prisma 6 schema (21 models), 8 migrations
+  database/            Prisma 6 schema (21 models), 9 migrations
   config/              network constants, contract ids, env schema, money math
   shared/              cursors, HTTP helpers, shared server utilities
   types/               Zod request schemas + domain records

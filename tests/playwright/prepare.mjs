@@ -7,8 +7,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const lock = path.join(root, "node_modules/.cache/wpay-playwright-build.lock");
-fs.mkdirSync(path.dirname(lock), { recursive: true });
+const cacheDir = path.join(root, "node_modules/.cache");
+const lock = path.join(cacheDir, "wpay-playwright-build.lock");
+const done = path.join(cacheDir, "wpay-playwright-build.done");
+const runId = process.env.WPAY_PLAYWRIGHT_BUILD_ID ?? "local";
+fs.mkdirSync(cacheDir, { recursive: true });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const deadline = Date.now() + 10 * 60_000;

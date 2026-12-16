@@ -499,9 +499,18 @@ function Overview({ api, merchantId }: { api: WPayApi; merchantId: string }): Re
                   <td>{formatAmount(entry.volume)}</td>
                   <td>{entry.count}</td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.daily.map((entry) => (
+                  <tr key={entry.date}>
+                    <td>{entry.date}</td>
+                    <td>{formatAmount(entry.volume)}</td>
+                    <td>{entry.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>
@@ -1636,9 +1645,31 @@ function Developers({
                       </Button>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {endpoints.map((endpoint) => (
+                    <tr key={endpoint.id}>
+                      <td className="wp-mono">{endpoint.url}</td>
+                      <td>{endpoint.events.join(", ")}</td>
+                      <td>
+                        <Badge tone={endpoint.active ? "success" : "danger"}>
+                          {endpoint.active ? "ACTIVE" : "DISABLED"}
+                        </Badge>
+                      </td>
+                      <td>
+                        <Button
+                          small
+                          variant="secondary"
+                          onClick={() => void removeEndpoint(endpoint.id)}
+                        >
+                          Delete
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </Card>
@@ -1684,9 +1715,23 @@ function Developers({
                       </Button>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {keys.map((key) => (
+                    <tr key={key.id}>
+                      <td>{key.name}</td>
+                      <td className="wp-mono">{key.prefix}…</td>
+                      <td>{key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : "never"}</td>
+                      <td>
+                        <Button small variant="secondary" onClick={() => void revokeKey(key.id)}>
+                          Revoke
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </Card>
