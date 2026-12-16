@@ -78,10 +78,15 @@ pnpm db:migrate     # prisma migrate deploy
 
 Run migrations before rolling pods. Take a backup first; a failed migration is
 not automatically reversible. Seed only the first time. The repository currently
-has 8 migrations; `0008_settlement_automation` adds settlement batch/entry
-columns and indexes. The hosted Vercel/Neon deployment was last migrated at 7,
-so run `pnpm db:migrate` against Neon before deploying the API code that uses
-those columns.
+has 9 migrations. `0008_settlement_automation` adds settlement batch/entry
+columns, retry/backoff state, the `batchKey` unique index and the
+`Payment.settlementWindowId` foreign key; `0009_payment_links` adds the
+`PaymentLink` table and `Invoice.paymentLinkId`. The hosted Vercel/Neon
+deployment was last migrated at 7, so migrations `0008_settlement_automation`
+and `0009_payment_links` are pending there. Run `pnpm db:migrate` against Neon
+before deploying the API code that uses those tables/columns/routes, then follow
+the canonical post-migration verification checklist in
+[MIGRATIONS.md](MIGRATIONS.md).
 
 Migration 0008 was validated locally on 2026-11-22 against PostgreSQL 16 through
 the real Prisma runner: migrations 0001–0007 were deployed, representative
@@ -103,9 +108,15 @@ authorization that are not available in this workspace:
 DATABASE_URL='postgresql://<owner>@<neon-host>/<db>?sslmode=require' pnpm db:migrate
 ```
 
-Then confirm 8 applied migrations and redeploy the API before calling any
-settlement-automation endpoint. Do not mark the hosted migration complete until
-that command succeeds and the deployed API reports the new routes.
+Then confirm 9 applied migrations (`prisma migrate status`, `_prisma_migrations`
+count and the `0008`/`0009` table/column/index checks in
+[MIGRATIONS.md](MIGRATIONS.md)) and redeploy the API before calling any
+settlement-automation or payment-link endpoint. Do not mark the hosted
+migrations complete until that command succeeds and the deployed API returns
+non-404 responses for `/v1/admin/settlements/automation`, `/v1/assets` and
+`/v1/payment-links/public/...`. Smoke-check `/v1/payment-links`,
+`/v1/invoices/public/...` and the settlement metrics as listed in the
+checklist.
 
 `DATABASE_URL=... pnpm db:backup` writes a custom-format dump, validates its
 archive TOC when `pg_restore` is installed (otherwise warns), and writes a

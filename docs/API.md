@@ -4,12 +4,14 @@ Base URL: `${API_PUBLIC_URL}/v1`. All requests and responses are JSON.
 Amounts are decimal strings in base units (`"10000000"` = 1.0000000 XLM or the
 asset's 7-decimal unit).
 
-**Hosted deployment note (2026-11-22):** the hosted Vercel API was last migrated
-at 7 and has not been redeployed with the checkout's settlement automation and
-indexer replay/consistency routes (`0008_settlement_automation` is still
-pending). They are implemented and tested in this repository; run
-`pnpm db:migrate` against Neon and redeploy the API before relying on them in
-production.
+**Hosted deployment note (2026-12-04):** the hosted Vercel API was last migrated
+at 7 and has not been redeployed with the checkout's settlement automation,
+indexer replay/consistency, payment-link or asset-registry routes. Repository
+migrations `0008_settlement_automation` and `0009_payment_links` are still
+pending on hosted (9 migrations exist in the repository). They are implemented
+and tested here; run `pnpm db:migrate` against Neon, follow the
+[MIGRATIONS.md](MIGRATIONS.md) verification checklist, and redeploy the API
+before relying on them in production.
 
 ## Authentication
 
