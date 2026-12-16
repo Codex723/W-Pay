@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { clampPageSize } from "@wpay/config";
 import { loadConfig } from "./config";
 
 const base = {
@@ -55,5 +56,16 @@ describe("production config", () => {
       sameSite: "lax",
       domain: undefined,
     });
+  });
+});
+
+describe("page size bounds", () => {
+  it("clamps limits to the supported page range", () => {
+    expect(clampPageSize(undefined)).toBe(20);
+    expect(clampPageSize(Number.NaN)).toBe(20);
+    expect(clampPageSize(0)).toBe(20);
+    expect(clampPageSize(-50)).toBe(1);
+    expect(clampPageSize(2.9)).toBe(2);
+    expect(clampPageSize(500)).toBe(100);
   });
 });

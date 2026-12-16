@@ -266,9 +266,11 @@ compare in constant time.
 
 ## Pagination
 
-List endpoints accept `cursor` and `limit` (1–100) and return
-`{ "items": [...], "nextCursor": "..." | null }`. Cursors are opaque,
-signed/base64-encoded `(createdAt, id)` tuples.
+List endpoints accept `cursor` and `limit` (1–100, default 20; out-of-range
+values are clamped) and return `{ "items": [...], "nextCursor": "..." | null }`.
+Cursors are opaque base64url-encoded record ids; clients must round-trip
+`nextCursor` unchanged and must not parse or construct them. A malformed cursor
+returns `400 VALIDATION_FAILED`.
 
 ## Idempotency
 

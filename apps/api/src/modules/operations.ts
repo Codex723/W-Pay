@@ -38,6 +38,7 @@ import {
   CurrentUser,
   Roles,
   ZodPipe,
+  pageCursor,
   requireMerchantAccess,
   type AuthUser,
 } from "../common";
@@ -136,9 +137,9 @@ export class EscrowsService {
                 : { ownerUserId: user.id },
             }),
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...pageCursor(query.cursor),
     });
     const items = rows.slice(0, limit).map(toEscrow);
     return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };
@@ -326,9 +327,9 @@ export class RefundsService {
                 : { ownerUserId: user.id },
             }),
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...pageCursor(query.cursor),
     });
     const items = rows.slice(0, limit).map(toRefund);
     return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };
@@ -615,13 +616,19 @@ export class SubscriptionsService {
     return { ...toPlan(row), transaction };
   }
 
-  async listPlans(merchantId: string): Promise<{ items: SubscriptionPlanRecord[]; nextCursor: null }> {
+  async listPlans(
+    merchantId: string,
+    query: { limit?: number; cursor?: string } = {},
+  ): Promise<{ items: SubscriptionPlanRecord[]; nextCursor: string | null }> {
+    const limit = clampPageSize(query.limit);
     const rows = await this.prisma.subscriptionPlan.findMany({
       where: { merchantId },
-      orderBy: { createdAt: "desc" },
-      take: 100,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+      ...pageCursor(query.cursor),
     });
-    return { items: rows.map(toPlan), nextCursor: null };
+    const items = rows.slice(0, limit).map(toPlan);
+    return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };
   }
 
   async subscribe(
@@ -682,9 +689,9 @@ export class SubscriptionsService {
         ...(query.subscriber ? { subscriber: query.subscriber } : {}),
         ...merchantScope,
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...pageCursor(query.cursor),
     });
     const items = rows.slice(0, limit).map(toSubscription);
     return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };
@@ -721,9 +728,12 @@ export class SubscriptionsController {
   }
 
   @Get("plans")
-  listPlans(@Query("merchantId") merchantId: string) {
-    if (!merchantId) throw new BadRequestException("merchantId is required");
-    return this.subscriptions.listPlans(merchantId);
+  listPlans(@Query() query: { merchantId?: string; limit?: string; cursor?: string }) {
+    if (!query.merchantId) throw new BadRequestException("merchantId is required");
+    return this.subscriptions.listPlans(query.merchantId, {
+      limit: query.limit ? Number(query.limit) : undefined,
+      cursor: query.cursor,
+    });
   }
 
   @Post()
