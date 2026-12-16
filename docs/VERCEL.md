@@ -11,29 +11,25 @@ Vercel projects in the `w-pay` team:
 | `wpay-admin` | `apps/admin-dashboard` | https://wpay-admin.vercel.app |
 
 As of 2026-11-13 the API is live on Vercel with Neon Postgres and Upstash Redis
-marketplace integrations, all 7 migrations that existed at the time applied, and
-the 16 Testnet contract ids configured. The repository now contains **9**
-migrations; `0008_settlement_automation` and `0009_payment_links` are **not**
-applied to Neon, and the API has not been redeployed with the automatic
-settlement, indexer replay/consistency, payment-link or asset-registry routes.
-Run `pnpm db:migrate` against the unpooled Neon URL before redeploying and
-verify the result with the canonical checklist in
-[MIGRATIONS.md](MIGRATIONS.md). As of that deployment, `GET /v1/health`
-returns `database: "up"`, `soroban: "up"` and all 16 contracts;
-`/v1/health/ready` returns `ready: true`; `/v1/auth/csrf` sets a
-`Secure; HttpOnly; SameSite=None` cookie; a login attempt for an unknown account
-returns `401` (a real query against Neon, not a fallback). All three frontends
-were rebuilt with `NEXT_PUBLIC_API_URL=https://wpay-api-six.vercel.app` and
-their bundles were inspected to contain that origin.
+marketplace integrations, all seven then-existing Prisma migrations applied, and
+the 16 Testnet contract ids configured. The repository now contains
+`0008_settlement_automation` and `0009_payment_links`; neither is applied to
+Neon and the API has not been redeployed with automatic settlement, indexer
+replay/consistency, `/v1/assets` or `/v1/payment-links`. Run `pnpm db:migrate`
+against the unpooled Neon URL before redeploying.
+As of that deployment, `GET /v1/health` returns `database: "up"`,
+`soroban: "up"` and all 16 contracts; `/v1/health/ready` returns `ready: true`;
+`/v1/auth/csrf` sets a `Secure; HttpOnly; SameSite=None` cookie; a login attempt
+for an unknown account returns `401` (a real query against Neon, not a
+fallback). All three frontends were rebuilt with
+`NEXT_PUBLIC_API_URL=https://wpay-api-six.vercel.app` and their bundles were
+inspected to contain that origin.
 
-Re-checked 2026-11-30: the same health endpoints still return 200 with 16/16
-contracts, and `/v1/admin/settlements/automation` still returns **404**, so no
-redeploy has happened since. A direct check on 2026-12-04 also returned `404`
-for `/v1/admin/settlements/automation`, `/v1/assets` and
-`/v1/payment-links/...` (see
-[DEPLOYMENT_VERIFICATION.md](DEPLOYMENT_VERIFICATION.md)). Do not describe the
-hosted API as current until migrations `0008`/`0009` are applied (9 total), the
-API is redeployed, and those routes plus the settlement metrics exist.
+Re-checked 2026-11-30 and 2026-12-04: the same health endpoints still return 200
+with 16/16 contracts, and `/v1/admin/settlements/automation`, `/v1/assets` and
+`/v1/payment-links/...` still return **404**, so no redeploy has happened since.
+Do not describe the hosted API as current until those routes and the settlement
+metrics exist. See [DEPLOYMENT_VERIFICATION.md](DEPLOYMENT_VERIFICATION.md).
 
 The project also lists a `winpay.com` custom domain. Vercel reports it as
 `misconfigured: true`: the name currently resolves to Cloudflare
