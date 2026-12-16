@@ -118,6 +118,15 @@ non-404 responses for `/v1/admin/settlements/automation`, `/v1/assets` and
 `/v1/invoices/public/...` and the settlement metrics as listed in the
 checklist.
 
+Before running a migration against production, validate the forward path on a
+populated backup copy: run `pnpm test:migrations` locally/CI to verify the
+seeded forward chain and schema drift check, restore the latest verified backup
+into an isolated scratch Postgres, record row counts and payment/invoice/refund
+sums, apply `pnpm db:migrate` there, and confirm counts, sums, defaults, and
+`_prisma_migrations` match expectations before discarding the copy. See
+[TESTING.md](TESTING.md#forward-migration-regression-tests) for the exact test
+coverage, contributor extension steps, and operator checklist.
+
 `DATABASE_URL=... pnpm db:backup` writes a custom-format dump, validates its
 archive TOC when `pg_restore` is installed (otherwise warns), and writes a
 `.sha256` sidecar;

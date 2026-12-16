@@ -14,7 +14,8 @@
     "migrate:dev": "prisma migrate dev",
     "seed": "tsx prisma/seed.ts",
     "validate": "prisma validate",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "test:migrations": "node scripts/run-migration-tests.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
