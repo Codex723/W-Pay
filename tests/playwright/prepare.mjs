@@ -39,6 +39,7 @@ try {
       "--filter=@wpay/web^...",
       "--filter=@wpay/merchant-dashboard^...",
       "--filter=@wpay/admin-dashboard^...",
+      "--filter=@wpay/mobile^...",
     ],
     { cwd: root, stdio: "inherit", shell: process.platform === "win32" },
   );

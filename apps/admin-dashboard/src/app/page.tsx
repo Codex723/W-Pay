@@ -15,6 +15,7 @@ import {
   PageHeader,
   Spinner,
   Stat,
+  Tabs,
   Textarea,
   statusTone,
 } from "@wpay/ui";
@@ -94,6 +95,14 @@ interface SettlementRow {
 }
 
 type Tab = "merchants" | "audit" | "indexer" | "treasury" | "settlements";
+
+const ADMIN_TABS: Array<{ id: Tab; label: string }> = [
+  { id: "merchants", label: "Merchants" },
+  { id: "audit", label: "Audit" },
+  { id: "indexer", label: "Indexer" },
+  { id: "treasury", label: "Treasury" },
+  { id: "settlements", label: "Settlements" },
+];
 
 interface PendingIntent {
   intent: TransactionIntent;
@@ -274,35 +283,30 @@ export default function AdminDashboard(): React.ReactElement {
           </div>
         ) : null}
 
-        <div className="admin-tabs" role="tablist" aria-label="Admin sections">
-          {(["merchants", "audit", "indexer", "treasury", "settlements"] as Tab[]).map((entry) => (
-            <button
-              key={entry}
-              role="tab"
-              aria-selected={tab === entry}
-              className="admin-tab"
-              data-active={tab === entry}
-              onClick={() => setTab(entry)}
-            >
-              {entry[0]!.toUpperCase() + entry.slice(1)}
-            </button>
-          ))}
-        </div>
-
-        {tab === "merchants" ? (
-          <Merchants merchants={merchants} onStatus={setStatus} />
-        ) : null}
-        {tab === "audit" ? <AuditLogs api={session.api} /> : null}
-        {tab === "indexer" ? <IndexerPanel api={session.api} /> : null}
-        {tab === "treasury" ? (
-          <TreasuryPanel api={session.api} onIntent={(intent, after) => queueIntent(intent, "Treasury withdrawal", after)} />
-        ) : null}
-        {tab === "settlements" ? (
-          <SettlementsPanel
-            api={session.api}
-            onIntent={(intent, description, after) => queueIntent(intent, description, after)}
-          />
-        ) : null}
+        <Tabs
+          label="Admin sections"
+          tabs={ADMIN_TABS}
+          value={tab}
+          onChange={setTab}
+          idPrefix="admin-sections"
+          className="admin-tabs"
+          tabClassName="admin-tab"
+        >
+          {tab === "merchants" ? (
+            <Merchants merchants={merchants} onStatus={setStatus} />
+          ) : null}
+          {tab === "audit" ? <AuditLogs api={session.api} /> : null}
+          {tab === "indexer" ? <IndexerPanel api={session.api} /> : null}
+          {tab === "treasury" ? (
+            <TreasuryPanel api={session.api} onIntent={(intent, after) => queueIntent(intent, "Treasury withdrawal", after)} />
+          ) : null}
+          {tab === "settlements" ? (
+            <SettlementsPanel
+              api={session.api}
+              onIntent={(intent, description, after) => queueIntent(intent, description, after)}
+            />
+          ) : null}
+        </Tabs>
       </main>
     </>
   );
@@ -321,14 +325,15 @@ function Merchants({
         <EmptyState title="No merchants" description="Merchants appear after registration." />
       ) : (
         <table className="wp-table">
+  <caption className="wp-sr-only">Merchants ({merchants.length} rows)</caption>
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Status</th>
-              <th>Fee</th>
-              <th>Registry id</th>
-              <th>Created</th>
-              <th />
+              <th scope="col">Name</th>
+              <th scope="col">Status</th>
+              <th scope="col">Fee</th>
+              <th scope="col">Registry id</th>
+              <th scope="col">Created</th>
+              <th scope="col"><span className="wp-sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -398,7 +403,12 @@ function AuditLogs({ api }: { api: WPayApi }): React.ReactElement {
       description="Append-only record of administrative and money-moving actions."
     >
       <div className="wp-row" style={{ marginBottom: 12 }}>
-        <Input value={action} onChange={setAction} placeholder="Filter by action" />
+        <Input
+          value={action}
+          onChange={setAction}
+          placeholder="Filter by action"
+          ariaLabel="Filter audit logs by action"
+        />
         <Button small variant="secondary" onClick={() => void reload()}>
           Refresh
         </Button>
@@ -408,13 +418,14 @@ function AuditLogs({ api }: { api: WPayApi }): React.ReactElement {
         <EmptyState title="No audit entries" />
       ) : (
         <table className="wp-table">
+  <caption className="wp-sr-only">Audit log ({items.length} rows)</caption>
           <thead>
             <tr>
-              <th>When</th>
-              <th>Action</th>
-              <th>Entity</th>
-              <th>Actor</th>
-              <th>Metadata</th>
+              <th scope="col">When</th>
+              <th scope="col">Action</th>
+              <th scope="col">Entity</th>
+              <th scope="col">Actor</th>
+              <th scope="col">Metadata</th>
             </tr>
           </thead>
           <tbody>
@@ -491,11 +502,12 @@ function IndexerPanel({ api }: { api: WPayApi }): React.ReactElement {
         </div>
         {status && status.checkpoints.length > 0 ? (
           <table className="wp-table" style={{ marginTop: 16 }}>
+  <caption className="wp-sr-only">Indexer checkpoints ({status.checkpoints.length} rows)</caption>
             <thead>
               <tr>
-                <th>Contract</th>
-                <th>Last ledger</th>
-                <th>Updated</th>
+                <th scope="col">Contract</th>
+                <th scope="col">Last ledger</th>
+                <th scope="col">Updated</th>
               </tr>
             </thead>
             <tbody>
@@ -518,14 +530,15 @@ function IndexerPanel({ api }: { api: WPayApi }): React.ReactElement {
           <EmptyState title="No failures" description="All observed events were ingested." />
         ) : (
           <table className="wp-table">
+  <caption className="wp-sr-only">Unresolved indexer events ({failures.length} rows)</caption>
             <thead>
               <tr>
-                <th>Contract</th>
-                <th>Ledger</th>
-                <th>Kind</th>
-                <th>Reason</th>
-                <th>Attempts</th>
-                <th />
+                <th scope="col">Contract</th>
+                <th scope="col">Ledger</th>
+                <th scope="col">Kind</th>
+                <th scope="col">Reason</th>
+                <th scope="col">Attempts</th>
+                <th scope="col"><span className="wp-sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
@@ -612,7 +625,9 @@ function TreasuryPanel({
             />
           </div>
         ) : (
-          <p className="wp-muted">Loading treasury state…</p>
+          <p className="wp-muted" role="status">
+            Loading treasury state…
+          </p>
         )}
       </Card>
 
@@ -845,13 +860,14 @@ function SettlementsPanel({
           <EmptyState title="No settlement windows" />
         ) : (
           <table className="wp-table">
+  <caption className="wp-sr-only">Settlement windows ({items.length} rows)</caption>
             <thead>
               <tr>
-                <th>Token</th>
-                <th>Period</th>
-                <th>Total</th>
-                <th>Status</th>
-                <th>Actions</th>
+                <th scope="col">Token</th>
+                <th scope="col">Period</th>
+                <th scope="col">Total</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -875,6 +891,7 @@ function SettlementsPanel({
                             setLinkValues((current) => ({ ...current, [row.id]: value }))
                           }
                           placeholder="window id"
+                          ariaLabel={`On-chain window id for settlement ${row.id}`}
                         />
                         <Button small variant="secondary" onClick={() => void link(row.id)}>
                           Link
@@ -1012,7 +1029,8 @@ function Login({ session }: { session: ReturnType<typeof useSession> }): React.R
   }
 
   return (
-    <div className="admin-login">
+    <main className="admin-login">
+      <h1 className="wp-sr-only">Operator sign in</h1>
       <div style={{ marginBottom: 20 }}>
         <Brand />
       </div>
@@ -1021,10 +1039,9 @@ function Login({ session }: { session: ReturnType<typeof useSession> }): React.R
           <Field label="Email">
             <Input value={email} onChange={setEmail} type="email" required />
           </Field>
-          <Field label="Password">
+          <Field label="Password" error={error ?? undefined}>
             <Input value={password} onChange={setPassword} type="password" required />
           </Field>
-          {error ? <Alert tone="error">{error}</Alert> : null}
           <Button type="submit" loading={busy}>
             Sign in
           </Button>
@@ -1033,6 +1050,6 @@ function Login({ session }: { session: ReturnType<typeof useSession> }): React.R
           </Button>
         </form>
       </Card>
-    </div>
+    </main>
   );
 }

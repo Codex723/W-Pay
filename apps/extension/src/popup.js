@@ -67,6 +67,7 @@ async function lookup() {
     return;
   }
   lookupButton.disabled = true;
+  lookupButton.setAttribute("aria-busy", "true");
   render(message("Looking up…", "muted"));
   try {
     await ensureHostPermission(apiUrl);
@@ -92,6 +93,7 @@ async function lookup() {
 
     if (invoice.status === "OPEN") {
       const copy = document.createElement("button");
+      copy.type = "button";
       copy.className = "secondary";
       copy.textContent = "Copy checkout link";
       copy.addEventListener("click", async () => {
@@ -108,6 +110,7 @@ async function lookup() {
     render(message(`Request failed: ${detail}`, "error"));
   } finally {
     lookupButton.disabled = false;
+    lookupButton.removeAttribute("aria-busy");
   }
 }
 

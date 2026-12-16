@@ -280,7 +280,9 @@ network returns `SUCCESS`.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design and
 [docs/CONTRACTS.md](docs/CONTRACTS.md) for each contract's state machine and
-security assumptions. Settlement batches, their intents and the reconciliation
+security assumptions. Frontend accessibility coverage, contrast checks and the
+manual screen-reader checklist are in [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md).
+Settlement batches, their intents and the reconciliation
 runbook are in [docs/SETTLEMENT.md](docs/SETTLEMENT.md); Testnet evidence and
 re-verification steps are in
 [docs/TESTNET_VERIFICATION.md](docs/TESTNET_VERIFICATION.md).

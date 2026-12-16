@@ -50,6 +50,7 @@ export function App(): React.ReactElement {
 
   return (
     <main className="mobile-shell">
+      <h1 className="wp-sr-only">W-Pay mobile invoice lookup</h1>
       <div className="mobile-brand">
         <Brand />
         <Badge tone="neutral">Mobile</Badge>
