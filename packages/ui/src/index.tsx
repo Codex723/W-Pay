@@ -236,6 +236,70 @@ export function EmptyState(props: { title: string; description?: string }): Reac
   );
 }
 
+export function PaginationControls(props: {
+  itemCount: number;
+  hasMore: boolean;
+  loading?: boolean;
+  loadingMore?: boolean;
+  error?: string | null;
+  onLoadMore: () => void;
+  onRetry?: () => void;
+  onRefresh?: () => void;
+  endLabel?: string;
+}): ReactNode {
+  const loading = props.loading ?? false;
+  const loadingMore = props.loadingMore ?? false;
+  const show = loading || loadingMore || Boolean(props.error) || props.itemCount > 0 || props.hasMore;
+  if (!show) return null;
+  return (
+    <div className="wp-pagination" role="region" aria-label="List pagination">
+      {props.error ? (
+        <div className="wp-pagination-error" role="alert">
+          <span>{props.error}</span>
+          {props.onRetry ? (
+            <Button small variant="secondary" onClick={props.onRetry}>
+              Retry
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="wp-row wp-between">
+        <span className="wp-muted" role="status" aria-live="polite">
+          {loading
+            ? "Loading…"
+            : props.itemCount > 0
+              ? `Showing ${props.itemCount} ${props.itemCount === 1 ? "item" : "items"}`
+              : ""}
+        </span>
+        <div className="wp-row">
+          {props.onRefresh ? (
+            <Button
+              small
+              variant="secondary"
+              onClick={props.onRefresh}
+              disabled={loading || loadingMore}
+            >
+              Refresh
+            </Button>
+          ) : null}
+          {props.hasMore ? (
+            <Button
+              small
+              onClick={props.onLoadMore}
+              loading={loadingMore}
+              disabled={loading || loadingMore}
+            >
+              Load more
+            </Button>
+          ) : !loading && props.itemCount > 0 ? (
+            <span className="wp-muted">{props.endLabel ?? "End of list"}</span>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Spinner(): ReactNode {
   return <span className="wp-spinner" aria-label="loading" />;
 }

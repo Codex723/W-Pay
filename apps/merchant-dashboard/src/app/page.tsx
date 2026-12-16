@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AnalyticsOverview,
   ApiKeyRecord,
@@ -29,6 +29,7 @@ import {
   Field,
   Input,
   PageHeader,
+  PaginationControls,
   Select,
   Spinner,
   Stat,
@@ -77,6 +78,7 @@ export default function MerchantDashboard(): React.ReactElement {
   const [tab, setTab] = useState<Tab>("overview");
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const merchantsRequest = useRef(0);
 
   const merchant = useMemo(
     () => merchants.find((entry) => entry.id === merchantId) ?? null,
@@ -85,17 +87,37 @@ export default function MerchantDashboard(): React.ReactElement {
 
   const loadMerchants = useCallback(async () => {
     if (!session.token) return;
+    const requestId = ++merchantsRequest.current;
     setError(null);
     try {
       const user = await session.api.auth.me();
       session.setUser(user as SessionUser);
-      const page = await session.api.merchants.list({ limit: 100 });
-      setMerchants(page.items);
-      setMerchantId((current) => current || page.items[0]?.id || "");
+      const collected: MerchantRecord[] = [];
+      const seenIds = new Set<string>();
+      const seenCursors = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const page = await session.api.merchants.list({
+          limit: 50,
+          ...(cursor ? { cursor } : {}),
+        });
+        for (const entry of page.items) {
+          if (seenIds.has(entry.id)) continue;
+          seenIds.add(entry.id);
+          collected.push(entry);
+        }
+        cursor = page.nextCursor ?? undefined;
+        if (cursor && seenCursors.has(cursor)) break;
+        if (cursor) seenCursors.add(cursor);
+      } while (cursor);
+      if (requestId !== merchantsRequest.current) return;
+      setMerchants(collected);
+      setMerchantId((current) => current || collected[0]?.id || "");
     } catch (cause) {
+      if (requestId !== merchantsRequest.current) return;
       setError(cause instanceof Error ? cause.message : "failed to load merchants");
     } finally {
-      setLoaded(true);
+      if (requestId === merchantsRequest.current) setLoaded(true);
     }
   }, [session.api, session.token]);
 
@@ -214,7 +236,7 @@ export default function MerchantDashboard(): React.ReactElement {
             </div>
 
             {tab === "overview" ? (
-              <Overview api={session.api} merchantId={merchant.id} />
+              <Overview key={merchant.id} api={session.api} merchantId={merchant.id} />
             ) : null}
             {tab === "payments" ? (
               <Payments api={session.api} merchantId={merchant.id} assets={assets} />
@@ -235,7 +257,7 @@ export default function MerchantDashboard(): React.ReactElement {
               <Subscriptions api={session.api} merchant={merchant} assets={assets} />
             ) : null}
             {tab === "developers" ? (
-              <Developers api={session.api} merchantId={merchant.id} />
+              <Developers key={merchant.id} api={session.api} merchantId={merchant.id} />
             ) : null}
           </>
         ) : (
@@ -481,17 +503,12 @@ function Payments({
   merchantId: string;
   assets: AssetCatalogue;
 }): React.ReactElement {
-  const [items, setItems] = useState<PaymentRecord[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const list = usePagination<PaymentRecord>(
+    (query) => api.payments.list({ merchantId, ...query }),
+    [merchantId],
+    { limit: 25 },
+  );
 
-  useEffect(() => {
-    api.payments
-      .list({ merchantId, limit: 50 })
-      .then((page) => setItems(page.items))
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "failed"));
-  }, [api, merchantId]);
-
-  if (error) return <Alert tone="error">{error}</Alert>;
   return (
     <Card title="Payments">
       {items.length === 0 ? (
@@ -544,7 +561,6 @@ function Invoices({
   merchant: MerchantRecord;
   assets: AssetCatalogue;
 }): React.ReactElement {
-  const [items, setItems] = useState<InvoiceRecord[]>([]);
   const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
   const [token, setToken] = useState("");
@@ -553,18 +569,11 @@ function Invoices({
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<InvoiceRecord | null>(null);
 
-  const reload = useCallback(
-    () =>
-      api.invoices
-        .list({ merchantId: merchant.id, limit: 50 })
-        .then((page) => setItems(page.items))
-        .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "failed")),
-    [api, merchant.id],
+  const list = usePagination<InvoiceRecord>(
+    (query) => api.invoices.list({ merchantId: merchant.id, ...query }),
+    [merchant.id],
+    { limit: 25 },
   );
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
 
   async function create(event: React.FormEvent): Promise<void> {
     event.preventDefault();
@@ -581,7 +590,7 @@ function Invoices({
       setCreated(invoice);
       setAmount("");
       setMemo("");
-      await reload();
+      await list.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not create invoice");
     } finally {
@@ -595,7 +604,7 @@ function Invoices({
     }
     try {
       await api.invoices.cancel(id);
-      await reload();
+      await list.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not cancel invoice");
     }
@@ -642,7 +651,23 @@ function Invoices({
       </Card>
 
       <Card title="Invoices">
-        {items.length === 0 ? (
+        {list.items.length === 0 && list.loading ? (
+          <div className="wp-row">
+            <Spinner />
+            <span className="wp-muted">Loading invoices…</span>
+          </div>
+        ) : null}
+        {list.items.length === 0 && !list.loading && list.error ? (
+          <PaginationControls
+            itemCount={0}
+            hasMore={false}
+            error={list.error}
+            onLoadMore={list.loadMore}
+            onRetry={list.retry}
+            onRefresh={list.refresh}
+          />
+        ) : null}
+        {list.items.length === 0 && !list.loading && !list.error ? (
           <EmptyState title="No invoices yet" />
         ) : (
           <table className="wp-table">
@@ -701,7 +726,6 @@ function PaymentLinks({
   merchant: MerchantRecord;
   assets: AssetCatalogue;
 }): React.ReactElement {
-  const [items, setItems] = useState<PaymentLinkRecord[]>([]);
   const [amount, setAmount] = useState("");
   const [token, setToken] = useState("");
   const [description, setDescription] = useState("");
@@ -711,20 +735,11 @@ function PaymentLinks({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const reload = useCallback(
-    () =>
-      api.paymentLinks
-        .list({ merchantId: merchant.id, limit: 50 })
-        .then((page) => setItems(page.items))
-        .catch((cause: unknown) =>
-          setError(cause instanceof Error ? cause.message : "could not load payment links"),
-        ),
-    [api, merchant.id],
+  const list = usePagination<PaymentLinkRecord>(
+    (query) => api.paymentLinks.list({ merchantId: merchant.id, ...query }),
+    [merchant.id],
+    { limit: 25 },
   );
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
 
   function linkUrl(slug: string): string {
     return `${checkoutBase()}/?link=${encodeURIComponent(slug)}`;
@@ -749,7 +764,7 @@ function PaymentLinks({
       setDescription("");
       setDays("");
       setMaxUses("");
-      await reload();
+      await list.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not create payment link");
     } finally {
@@ -761,7 +776,7 @@ function PaymentLinks({
     setError(null);
     try {
       await api.paymentLinks.update(link.id, { active: !link.active });
-      await reload();
+      await list.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not update payment link");
     }
@@ -825,7 +840,23 @@ function PaymentLinks({
       </Card>
 
       <Card title="Payment links">
-        {items.length === 0 ? (
+        {list.items.length === 0 && list.loading ? (
+          <div className="wp-row">
+            <Spinner />
+            <span className="wp-muted">Loading payment links…</span>
+          </div>
+        ) : null}
+        {list.items.length === 0 && !list.loading && list.error ? (
+          <PaginationControls
+            itemCount={0}
+            hasMore={false}
+            error={list.error}
+            onLoadMore={list.loadMore}
+            onRetry={list.retry}
+            onRefresh={list.refresh}
+          />
+        ) : null}
+        {list.items.length === 0 && !list.loading && !list.error ? (
           <EmptyState title="No payment links yet" />
         ) : (
           <table className="wp-table">
@@ -897,7 +928,6 @@ function Refunds({
   merchantId: string;
   assets: AssetCatalogue;
 }): React.ReactElement {
-  const [items, setItems] = useState<RefundRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [wallet, setWallet] = useState<string | null>(null);
@@ -909,18 +939,11 @@ function Refunds({
   const [submitted, setSubmitted] = useState<string[]>([]);
   const [signing, setSigning] = useState(false);
 
-  const reload = useCallback(
-    () =>
-      api.refunds
-        .list({ merchantId, limit: 50 })
-        .then((page) => setItems(page.items))
-        .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "failed")),
-    [api, merchantId],
+  const list = usePagination<RefundRecord>(
+    (query) => api.refunds.list({ merchantId, ...query }),
+    [merchantId],
+    { limit: 25 },
   );
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
 
   async function signApproval(next: {
     xdr: string;
@@ -949,7 +972,7 @@ function Refunds({
       }
       setNotice(`Refund approval confirmed on chain: ${submitted.hash}`);
       setApproval(null);
-      await reload();
+      await list.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not sign the approval");
     } finally {
@@ -960,7 +983,7 @@ function Refunds({
   async function approve(id: string): Promise<void> {
     try {
       const response = await api.refunds.approveIntent(id);
-      await reload();
+      await list.refresh();
       if (!response.transaction) {
         setNotice(
           "Approval recorded. The on-chain refund id is not indexed yet, so no transaction can be signed.",
@@ -1015,7 +1038,7 @@ function Refunds({
     }
     try {
       await api.refunds.reject(id, "declined by merchant");
-      await reload();
+      await list.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not reject refund");
     }
@@ -1050,7 +1073,23 @@ function Refunds({
           </Button>
         ) : null}
       </div>
-      {items.length === 0 ? (
+      {list.items.length === 0 && list.loading ? (
+        <div className="wp-row">
+          <Spinner />
+          <span className="wp-muted">Loading refund requests…</span>
+        </div>
+      ) : null}
+      {list.items.length === 0 && !list.loading && list.error ? (
+        <PaginationControls
+          itemCount={0}
+          hasMore={false}
+          error={list.error}
+          onLoadMore={list.loadMore}
+          onRetry={list.retry}
+          onRefresh={list.refresh}
+        />
+      ) : null}
+      {list.items.length === 0 && !list.loading && !list.error ? (
         <EmptyState title="No refund requests" />
       ) : (
         <table className="wp-table">
@@ -1120,32 +1159,37 @@ function Settlements({
   merchantId: string;
   assets: AssetCatalogue;
 }): React.ReactElement {
-  const [items, setItems] = useState<
-    Array<{
-      id: string;
-      token: string;
-      periodStart: string;
-      periodEnd: string;
-      status: string;
-      total: string;
-    }>
-  >([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    api.settlements
-      .list({ merchantId, limit: 50 })
-      .then((page) => setItems(page.items))
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "failed"));
-  }, [api, merchantId]);
+  const list = usePagination<{
+    id: string;
+    token: string;
+    periodStart: string;
+    periodEnd: string;
+    status: string;
+    total: string;
+  }>((query) => api.settlements.list({ merchantId, ...query }), [merchantId], { limit: 25 });
 
   return (
     <Card
       title="Settlement batches"
       description="On-chain settlement windows that include this merchant. Operators open, close and execute them."
     >
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {items.length === 0 ? (
+      {list.items.length === 0 && list.loading ? (
+        <div className="wp-row">
+          <Spinner />
+          <span className="wp-muted">Loading settlement batches…</span>
+        </div>
+      ) : null}
+      {list.items.length === 0 && !list.loading && list.error ? (
+        <PaginationControls
+          itemCount={0}
+          hasMore={false}
+          error={list.error}
+          onLoadMore={list.loadMore}
+          onRetry={list.retry}
+          onRefresh={list.refresh}
+        />
+      ) : null}
+      {list.items.length === 0 && !list.loading && !list.error ? (
         <EmptyState
           title="No settlement batches"
           description="Batches created by the platform operator appear here."
@@ -1195,8 +1239,6 @@ function Subscriptions({
   merchant: MerchantRecord;
   assets: AssetCatalogue;
 }): React.ReactElement {
-  const [plans, setPlans] = useState<SubscriptionPlanRecord[]>([]);
-  const [subscriptions, setSubscriptions] = useState<SubscriptionRecord[]>([]);
   const [token, setToken] = useState("");
   const [amount, setAmount] = useState("");
   const [intervalSecs, setIntervalSecs] = useState("2592000");
@@ -1206,22 +1248,16 @@ function Subscriptions({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    try {
-      const [planPage, subPage] = await Promise.all([
-        api.subscriptions.listPlans(merchant.id),
-        api.subscriptions.list({ merchantId: merchant.id, limit: 50 }),
-      ]);
-      setPlans(planPage.items);
-      setSubscriptions(subPage.items);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "failed to load subscriptions");
-    }
-  }, [api, merchant.id]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const planList = usePagination<SubscriptionPlanRecord>(
+    (query) => api.subscriptions.listPlans(merchant.id, query),
+    [merchant.id],
+    { limit: 25 },
+  );
+  const subscriptionList = usePagination<SubscriptionRecord>(
+    (query) => api.subscriptions.list({ merchantId: merchant.id, ...query }),
+    [merchant.id],
+    { limit: 25 },
+  );
 
   const planTokenById = useMemo(
     () => new Map(plans.map((plan) => [plan.id, plan.token])),
@@ -1247,7 +1283,7 @@ function Subscriptions({
           : "Plan saved. Configure CONTRACT_SUBSCRIPTION_MANAGER_ID and a merchant registry id to create it on chain.",
       );
       setAmount("");
-      await reload();
+      planList.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not create plan");
     } finally {
@@ -1272,7 +1308,7 @@ function Subscriptions({
       }
       setNotice(`Plan created on chain: ${submitted.hash}`);
       setIntent(null);
-      await reload();
+      planList.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not sign plan transaction");
     } finally {
@@ -1317,7 +1353,23 @@ function Subscriptions({
       </Card>
 
       <Card title="Plans">
-        {plans.length === 0 ? (
+        {planList.items.length === 0 && planList.loading ? (
+          <div className="wp-row">
+            <Spinner />
+            <span className="wp-muted">Loading plans…</span>
+          </div>
+        ) : null}
+        {planList.items.length === 0 && !planList.loading && planList.error ? (
+          <PaginationControls
+            itemCount={0}
+            hasMore={false}
+            error={planList.error}
+            onLoadMore={planList.loadMore}
+            onRetry={planList.retry}
+            onRefresh={planList.refresh}
+          />
+        ) : null}
+        {planList.items.length === 0 && !planList.loading && !planList.error ? (
           <EmptyState title="No plans yet" />
         ) : (
           <table className="wp-table">
@@ -1355,7 +1407,23 @@ function Subscriptions({
       </Card>
 
       <Card title="Subscriptions">
-        {subscriptions.length === 0 ? (
+        {subscriptionList.items.length === 0 && subscriptionList.loading ? (
+          <div className="wp-row">
+            <Spinner />
+            <span className="wp-muted">Loading subscriptions…</span>
+          </div>
+        ) : null}
+        {subscriptionList.items.length === 0 && !subscriptionList.loading && subscriptionList.error ? (
+          <PaginationControls
+            itemCount={0}
+            hasMore={false}
+            error={subscriptionList.error}
+            onLoadMore={subscriptionList.loadMore}
+            onRetry={subscriptionList.retry}
+            onRefresh={subscriptionList.refresh}
+          />
+        ) : null}
+        {subscriptionList.items.length === 0 && !subscriptionList.loading && !subscriptionList.error ? (
           <EmptyState title="No subscribers yet" />
         ) : (
           <table className="wp-table">
