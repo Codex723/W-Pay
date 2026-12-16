@@ -3,42 +3,27 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import type { AssetRecord, PublicInvoiceRecord, PublicPaymentLinkRecord } from "@wpay/types";
+import type { PublicInvoiceRecord, PublicPaymentLinkRecord } from "@wpay/types";
 import { transactionHashFromXdr } from "@wpay/sdk";
-import { Alert, Badge, Brand, Button, Card, Field, Input, statusTone } from "@wpay/ui";
+import {
+  Alert,
+  AssetSummary,
+  Badge,
+  Brand,
+  Button,
+  Card,
+  Field,
+  Input,
+  shortAddress,
+  statusTone,
+} from "@wpay/ui";
 import {
   assertFreighterNetwork,
   connectFreighter,
-  formatAmount,
+  formatAssetAmount,
   useSession,
   type FreighterLike,
 } from "@wpay/hooks";
-
-function shortAddress(address: string): string {
-  return `${address.slice(0, 8)}…${address.slice(-6)}`;
-}
-
-function assetLabel(token: string): string {
-  return token === "native" ? "XLM" : shortAddress(token);
-}
-
-/** Asset code, issuer and network — never a ticker inferred from a contract id. */
-function AssetSummary({ asset }: { asset: AssetRecord }): React.ReactElement {
-  if (!asset.code) {
-    return (
-      <span>
-        Unverified asset · {shortAddress(asset.token)} · {asset.network}
-      </span>
-    );
-  }
-  return (
-    <span>
-      {asset.code}
-      {asset.issuer ? ` · issuer ${shortAddress(asset.issuer)}` : " · native"} · {asset.network}
-      {asset.verified ? "" : " · unverified"}
-    </span>
-  );
-}
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
@@ -391,7 +376,7 @@ export default function CheckoutPage(): React.ReactElement {
             <div className="checkout-amount-row">
               <div>
                 <div className="wp-label">Amount due</div>
-                <div className="checkout-amount">{formatAmount(link.amount)}</div>
+                <div className="checkout-amount">{formatAssetAmount(link.amount, link.asset)}</div>
                 <div className="wp-muted">
                   <AssetSummary asset={link.asset} />
                 </div>
@@ -470,12 +455,12 @@ export default function CheckoutPage(): React.ReactElement {
             <div className="checkout-amount-row">
               <div>
                 <div className="wp-label">Amount due</div>
-                <div className="checkout-amount">{formatAmount(invoice.amount)}</div>
+                <div className="checkout-amount">{formatAssetAmount(invoice.amount, invoice.asset)}</div>
                 <div className="wp-muted">
                   {invoice.asset ? (
                     <AssetSummary asset={invoice.asset} />
                   ) : (
-                    assetLabel(invoice.token)
+                    `Unverified asset · ${shortAddress(invoice.token)}`
                   )}{" "}
                   · {invoice.number}
                 </div>
@@ -500,18 +485,18 @@ export default function CheckoutPage(): React.ReactElement {
               <dl className="checkout-breakdown">
                 <div>
                   <dt>Invoice amount</dt>
-                  <dd>{formatAmount(invoice.amount)}</dd>
+                  <dd>{formatAssetAmount(invoice.amount, invoice.asset)}</dd>
                 </div>
                 <div>
                   <dt>
                     Platform fee ({(invoice.feeBps / 100).toFixed(2)}%)
                     <span className="wp-muted"> included, deducted from merchant proceeds</span>
                   </dt>
-                  <dd>{formatAmount(invoice.fee)}</dd>
+                  <dd>{formatAssetAmount(invoice.fee, invoice.asset)}</dd>
                 </div>
                 <div>
                   <dt>Merchant receives</dt>
-                  <dd>{formatAmount(invoice.net)}</dd>
+                  <dd>{formatAssetAmount(invoice.net, invoice.asset)}</dd>
                 </div>
               </dl>
             ) : null}
@@ -585,17 +570,17 @@ export default function CheckoutPage(): React.ReactElement {
               </div>
               <div>
                 <dt>Amount paid</dt>
-                <dd>{invoice ? formatAmount(invoice.amount) : "—"}</dd>
+                <dd>{invoice ? formatAssetAmount(invoice.amount, invoice.asset) : "—"}</dd>
               </div>
               {invoice?.fee && invoice.net ? (
                 <>
                   <div>
                     <dt>Platform fee</dt>
-                    <dd>{formatAmount(invoice.fee)}</dd>
+                    <dd>{formatAssetAmount(invoice.fee, invoice.asset)}</dd>
                   </div>
                   <div>
                     <dt>Merchant receives</dt>
-                    <dd>{formatAmount(invoice.net)}</dd>
+                    <dd>{formatAssetAmount(invoice.net, invoice.asset)}</dd>
                   </div>
                 </>
               ) : null}

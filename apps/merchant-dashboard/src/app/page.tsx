@@ -20,6 +20,7 @@ import type {
 } from "@wpay/types";
 import {
   Alert,
+  AssetSummary,
   Badge,
   Brand,
   Button,
@@ -34,11 +35,15 @@ import {
   statusTone,
 } from "@wpay/ui";
 import {
+  MIXED_ASSET_NOTICE,
   formatAmount,
+  formatAssetAmount,
   freighterAddress,
   signMessageWithFreighter,
   signWithFreighter,
+  useAssetCatalogue,
   useSession,
+  type AssetCatalogue,
   type SessionUser,
 } from "@wpay/hooks";
 
@@ -66,6 +71,7 @@ function checkoutBase(): string {
 
 export default function MerchantDashboard(): React.ReactElement {
   const session = useSession();
+  const assets = useAssetCatalogue(session.api, Boolean(session.token));
   const [merchants, setMerchants] = useState<MerchantRecord[]>([]);
   const [merchantId, setMerchantId] = useState<string>("");
   const [tab, setTab] = useState<Tab>("overview");
@@ -170,6 +176,17 @@ export default function MerchantDashboard(): React.ReactElement {
               </Badge>
             </div>
 
+            {assets.status === "loading" ? (
+              <Alert tone="info">Loading asset metadata…</Alert>
+            ) : null}
+            {assets.status === "error" ? (
+              <Alert tone="error">
+                Asset metadata could not be loaded
+                {assets.error ? ` (${assets.error})` : ""}. Amounts fall back to 7 decimals and
+                unresolved tokens are marked unverified.
+              </Alert>
+            ) : null}
+
             <div className="dash-tabs" role="tablist" aria-label="Merchant sections">
               {(
                 [
@@ -200,22 +217,22 @@ export default function MerchantDashboard(): React.ReactElement {
               <Overview api={session.api} merchantId={merchant.id} />
             ) : null}
             {tab === "payments" ? (
-              <Payments api={session.api} merchantId={merchant.id} />
+              <Payments api={session.api} merchantId={merchant.id} assets={assets} />
             ) : null}
             {tab === "invoices" ? (
-              <Invoices api={session.api} merchant={merchant} />
+              <Invoices api={session.api} merchant={merchant} assets={assets} />
             ) : null}
             {tab === "links" ? (
-              <PaymentLinks api={session.api} merchant={merchant} />
+              <PaymentLinks api={session.api} merchant={merchant} assets={assets} />
             ) : null}
             {tab === "refunds" ? (
-              <Refunds api={session.api} merchantId={merchant.id} />
+              <Refunds api={session.api} merchantId={merchant.id} assets={assets} />
             ) : null}
             {tab === "settlements" ? (
-              <Settlements api={session.api} merchantId={merchant.id} />
+              <Settlements api={session.api} merchantId={merchant.id} assets={assets} />
             ) : null}
             {tab === "subscriptions" ? (
-              <Subscriptions api={session.api} merchant={merchant} />
+              <Subscriptions api={session.api} merchant={merchant} assets={assets} />
             ) : null}
             {tab === "developers" ? (
               <Developers api={session.api} merchantId={merchant.id} />
@@ -415,6 +432,7 @@ function Overview({ api, merchantId }: { api: WPayApi; merchantId: string }): Re
 
   return (
     <div className="wp-stack">
+      <Alert tone="info">{MIXED_ASSET_NOTICE}</Alert>
       <div className="dash-grid">
         <Stat label="Gross volume (30d)" value={formatAmount(data.grossVolume)} />
         <Stat label="Fees paid" value={formatAmount(data.feesPaid)} />
@@ -423,7 +441,10 @@ function Overview({ api, merchantId }: { api: WPayApi; merchantId: string }): Re
         <Stat label="Average payment" value={formatAmount(data.averagePayment)} />
         <Stat label="Pending refunds" value={data.pendingRefunds} />
       </div>
-      <Card title="Daily volume" description="Settled payments in the last 30 days.">
+      <Card
+        title="Daily volume"
+        description="Settled payments in the last 30 days, aggregated across all assets."
+      >
         {data.daily.length === 0 ? (
           <EmptyState title="No settled payments yet" />
         ) : (
@@ -454,9 +475,11 @@ function Overview({ api, merchantId }: { api: WPayApi; merchantId: string }): Re
 function Payments({
   api,
   merchantId,
+  assets,
 }: {
   api: WPayApi;
   merchantId: string;
+  assets: AssetCatalogue;
 }): React.ReactElement {
   const [items, setItems] = useState<PaymentRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -479,6 +502,7 @@ function Payments({
             <tr>
               <th>Created</th>
               <th>Amount</th>
+              <th>Asset</th>
               <th>Fee</th>
               <th>Refunded</th>
               <th>Status</th>
@@ -486,18 +510,24 @@ function Payments({
             </tr>
           </thead>
           <tbody>
-            {items.map((payment) => (
-              <tr key={payment.id}>
-                <td>{new Date(payment.createdAt).toLocaleString()}</td>
-                <td>{formatAmount(payment.amount)}</td>
-                <td>{formatAmount(payment.fee)}</td>
-                <td>{formatAmount(payment.refunded)}</td>
-                <td>
-                  <Badge tone={statusTone(payment.status)}>{payment.status}</Badge>
-                </td>
-                <td className="wp-mono">{payment.payerAddress.slice(0, 8)}…</td>
-              </tr>
-            ))}
+            {items.map((payment) => {
+              const asset = assets.resolve(payment.token);
+              return (
+                <tr key={payment.id}>
+                  <td>{new Date(payment.createdAt).toLocaleString()}</td>
+                  <td>{formatAssetAmount(payment.amount, asset)}</td>
+                  <td>
+                    <AssetSummary asset={asset} />
+                  </td>
+                  <td>{formatAssetAmount(payment.fee, asset)}</td>
+                  <td>{formatAssetAmount(payment.refunded, asset)}</td>
+                  <td>
+                    <Badge tone={statusTone(payment.status)}>{payment.status}</Badge>
+                  </td>
+                  <td className="wp-mono">{payment.payerAddress.slice(0, 8)}…</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
@@ -508,9 +538,11 @@ function Payments({
 function Invoices({
   api,
   merchant,
+  assets,
 }: {
   api: WPayApi;
   merchant: MerchantRecord;
+  assets: AssetCatalogue;
 }): React.ReactElement {
   const [items, setItems] = useState<InvoiceRecord[]>([]);
   const [amount, setAmount] = useState("");
@@ -618,6 +650,7 @@ function Invoices({
               <tr>
                 <th>Number</th>
                 <th>Amount</th>
+                <th>Asset</th>
                 <th>Due</th>
                 <th>Status</th>
                 <th>Transaction</th>
@@ -625,26 +658,32 @@ function Invoices({
               </tr>
             </thead>
             <tbody>
-              {items.map((invoice) => (
-                <tr key={invoice.id}>
-                  <td className="wp-mono">{invoice.number}</td>
-                  <td>{formatAmount(invoice.amount)}</td>
-                  <td>{new Date(invoice.dueAt).toLocaleDateString()}</td>
-                  <td>
-                    <Badge tone={statusTone(invoice.status)}>{invoice.status}</Badge>
-                  </td>
-                  <td className="wp-mono">
-                    {invoice.txHash ? `${invoice.txHash.slice(0, 10)}…` : "—"}
-                  </td>
-                  <td>
-                    {invoice.status === "OPEN" ? (
-                      <Button small variant="secondary" onClick={() => void cancel(invoice.id)}>
-                        Cancel
-                      </Button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
+              {items.map((invoice) => {
+                const asset = assets.resolve(invoice.token);
+                return (
+                  <tr key={invoice.id}>
+                    <td className="wp-mono">{invoice.number}</td>
+                    <td>{formatAssetAmount(invoice.amount, asset)}</td>
+                    <td>
+                      <AssetSummary asset={asset} />
+                    </td>
+                    <td>{new Date(invoice.dueAt).toLocaleDateString()}</td>
+                    <td>
+                      <Badge tone={statusTone(invoice.status)}>{invoice.status}</Badge>
+                    </td>
+                    <td className="wp-mono">
+                      {invoice.txHash ? `${invoice.txHash.slice(0, 10)}…` : "—"}
+                    </td>
+                    <td>
+                      {invoice.status === "OPEN" ? (
+                        <Button small variant="secondary" onClick={() => void cancel(invoice.id)}>
+                          Cancel
+                        </Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -656,9 +695,11 @@ function Invoices({
 function PaymentLinks({
   api,
   merchant,
+  assets,
 }: {
   api: WPayApi;
   merchant: MerchantRecord;
+  assets: AssetCatalogue;
 }): React.ReactElement {
   const [items, setItems] = useState<PaymentLinkRecord[]>([]);
   const [amount, setAmount] = useState("");
@@ -792,6 +833,7 @@ function PaymentLinks({
               <tr>
                 <th>Link</th>
                 <th>Amount</th>
+                <th>Asset</th>
                 <th>Uses</th>
                 <th>Expires</th>
                 <th>Status</th>
@@ -799,12 +841,17 @@ function PaymentLinks({
               </tr>
             </thead>
             <tbody>
-              {items.map((link) => (
-                <tr key={link.id}>
-                  <td className="wp-mono">{link.slug}</td>
-                  <td>{formatAmount(link.amount)}</td>
-                  <td>
-                    {link.uses}
+              {items.map((link) => {
+                const asset = assets.resolve(link.token);
+                return (
+                  <tr key={link.id}>
+                    <td className="wp-mono">{link.slug}</td>
+                    <td>{formatAssetAmount(link.amount, asset)}</td>
+                    <td>
+                      <AssetSummary asset={asset} />
+                    </td>
+                    <td>
+                      {link.uses}
                     {link.maxUses !== null ? ` / ${link.maxUses}` : ""}
                   </td>
                   <td>
@@ -817,21 +864,22 @@ function PaymentLinks({
                       {status(link)}
                     </Badge>
                   </td>
-                  <td>
-                    <div className="wp-row">
-                      <Button small variant="secondary" onClick={() => void copy(link.slug)}>
-                        Copy link
-                      </Button>
-                      <a href={linkUrl(link.slug)} target="_blank" rel="noreferrer noopener">
-                        Open
-                      </a>
-                      <Button small variant="secondary" onClick={() => void toggle(link)}>
-                        {link.active ? "Pause" : "Activate"}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    <td>
+                      <div className="wp-row">
+                        <Button small variant="secondary" onClick={() => void copy(link.slug)}>
+                          Copy link
+                        </Button>
+                        <a href={linkUrl(link.slug)} target="_blank" rel="noreferrer noopener">
+                          Open
+                        </a>
+                        <Button small variant="secondary" onClick={() => void toggle(link)}>
+                          {link.active ? "Pause" : "Activate"}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -843,9 +891,11 @@ function PaymentLinks({
 function Refunds({
   api,
   merchantId,
+  assets,
 }: {
   api: WPayApi;
   merchantId: string;
+  assets: AssetCatalogue;
 }): React.ReactElement {
   const [items, setItems] = useState<RefundRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -1007,6 +1057,7 @@ function Refunds({
           <thead>
             <tr>
               <th>Amount</th>
+              <th>Asset</th>
               <th>Reason</th>
               <th>Status</th>
               <th>Requested</th>
@@ -1014,9 +1065,14 @@ function Refunds({
             </tr>
           </thead>
           <tbody>
-            {items.map((refund) => (
+            {items.map((refund) => {
+              const asset = assets.resolve(refund.token);
+              return (
               <tr key={refund.id}>
-                <td>{formatAmount(refund.amount)}</td>
+                <td>{formatAssetAmount(refund.amount, asset)}</td>
+                <td>
+                  <AssetSummary asset={asset} />
+                </td>
                 <td>{refund.reason}</td>
                 <td>
                   <Badge tone={statusTone(refund.status)}>{refund.status}</Badge>
@@ -1046,7 +1102,8 @@ function Refunds({
                   ) : null}
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       )}
@@ -1057,9 +1114,11 @@ function Refunds({
 function Settlements({
   api,
   merchantId,
+  assets,
 }: {
   api: WPayApi;
   merchantId: string;
+  assets: AssetCatalogue;
 }): React.ReactElement {
   const [items, setItems] = useState<
     Array<{
@@ -1095,26 +1154,31 @@ function Settlements({
         <table className="wp-table">
           <thead>
             <tr>
-              <th>Token</th>
+              <th>Asset</th>
               <th>Period</th>
               <th>Total</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
-            {items.map((entry) => (
-              <tr key={entry.id}>
-                <td className="wp-mono">{entry.token.slice(0, 12)}…</td>
-                <td>
-                  {new Date(entry.periodStart).toLocaleDateString()} –{" "}
-                  {new Date(entry.periodEnd).toLocaleDateString()}
-                </td>
-                <td>{formatAmount(entry.total)}</td>
-                <td>
-                  <Badge tone={statusTone(entry.status)}>{entry.status}</Badge>
-                </td>
-              </tr>
-            ))}
+            {items.map((entry) => {
+              const asset = assets.resolve(entry.token);
+              return (
+                <tr key={entry.id}>
+                  <td>
+                    <AssetSummary asset={asset} />
+                  </td>
+                  <td>
+                    {new Date(entry.periodStart).toLocaleDateString()} –{" "}
+                    {new Date(entry.periodEnd).toLocaleDateString()}
+                  </td>
+                  <td>{formatAssetAmount(entry.total, asset)}</td>
+                  <td>
+                    <Badge tone={statusTone(entry.status)}>{entry.status}</Badge>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
@@ -1125,9 +1189,11 @@ function Settlements({
 function Subscriptions({
   api,
   merchant,
+  assets,
 }: {
   api: WPayApi;
   merchant: MerchantRecord;
+  assets: AssetCatalogue;
 }): React.ReactElement {
   const [plans, setPlans] = useState<SubscriptionPlanRecord[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionRecord[]>([]);
@@ -1156,6 +1222,11 @@ function Subscriptions({
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const planTokenById = useMemo(
+    () => new Map(plans.map((plan) => [plan.id, plan.token])),
+    [plans],
+  );
 
   async function createPlan(event: React.FormEvent): Promise<void> {
     event.preventDefault();
@@ -1253,24 +1324,31 @@ function Subscriptions({
             <thead>
               <tr>
                 <th>Amount</th>
+                <th>Asset</th>
                 <th>Interval</th>
                 <th>On-chain id</th>
                 <th>Active</th>
               </tr>
             </thead>
             <tbody>
-              {plans.map((plan) => (
-                <tr key={plan.id}>
-                  <td>{formatAmount(plan.amount)}</td>
-                  <td>{Math.round(plan.intervalSecs / 86_400)} days</td>
-                  <td className="wp-mono">{plan.planIdOnChain ?? "pending indexer"}</td>
-                  <td>
-                    <Badge tone={plan.active ? "success" : "danger"}>
-                      {plan.active ? "ACTIVE" : "INACTIVE"}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
+              {plans.map((plan) => {
+                const asset = assets.resolve(plan.token);
+                return (
+                  <tr key={plan.id}>
+                    <td>{formatAssetAmount(plan.amount, asset)}</td>
+                    <td>
+                      <AssetSummary asset={asset} />
+                    </td>
+                    <td>{Math.round(plan.intervalSecs / 86_400)} days</td>
+                    <td className="wp-mono">{plan.planIdOnChain ?? "pending indexer"}</td>
+                    <td>
+                      <Badge tone={plan.active ? "success" : "danger"}>
+                        {plan.active ? "ACTIVE" : "INACTIVE"}
+                      </Badge>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -1285,21 +1363,33 @@ function Subscriptions({
               <tr>
                 <th>Subscriber</th>
                 <th>Prepaid</th>
+                <th>Asset</th>
                 <th>Next due</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {subscriptions.map((subscription) => (
-                <tr key={subscription.id}>
-                  <td className="wp-mono">{subscription.subscriber.slice(0, 10)}…</td>
-                  <td>{formatAmount(subscription.prepaid)}</td>
-                  <td>{new Date(subscription.nextDueAt).toLocaleDateString()}</td>
-                  <td>
-                    <Badge tone={statusTone(subscription.status)}>{subscription.status}</Badge>
-                  </td>
-                </tr>
-              ))}
+              {subscriptions.map((subscription) => {
+                const token = planTokenById.get(subscription.planId);
+                const asset = token ? assets.resolve(token) : null;
+                return (
+                  <tr key={subscription.id}>
+                    <td className="wp-mono">{subscription.subscriber.slice(0, 10)}…</td>
+                    <td>{formatAssetAmount(subscription.prepaid, asset)}</td>
+                    <td>
+                      {asset ? (
+                        <AssetSummary asset={asset} />
+                      ) : (
+                        <Badge tone="danger">Unverified asset</Badge>
+                      )}
+                    </td>
+                    <td>{new Date(subscription.nextDueAt).toLocaleDateString()}</td>
+                    <td>
+                      <Badge tone={statusTone(subscription.status)}>{subscription.status}</Badge>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}

@@ -52,6 +52,8 @@
       .muted { color: var(--muted); font-size: 12px; }
       .error { color: var(--danger); margin-top: 8px; }
       .ok { color: var(--success); margin-top: 8px; }
+      .merchant { display: grid; gap: 2px; margin-bottom: 8px; }
+      .merchant a { word-break: break-all; text-decoration: none; }
     </style>
   </head>
   <body>
@@ -62,6 +64,6 @@
     <input id="number" placeholder="INV-202611-ABC123" />
     <button id="lookup">Look up invoice</button>
     <div id="result" aria-live="polite"></div>
-    <script src="popup.js"></script>
+    <script type="module" src="popup.js"></script>
   </body>
 </html>
