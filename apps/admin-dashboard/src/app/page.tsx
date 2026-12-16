@@ -320,53 +320,55 @@ function Merchants({
       {merchants.length === 0 ? (
         <EmptyState title="No merchants" description="Merchants appear after registration." />
       ) : (
-        <table className="wp-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Status</th>
-              <th>Fee</th>
-              <th>Registry id</th>
-              <th>Created</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {merchants.map((merchant) => (
-              <tr key={merchant.id}>
-                <td>
-                  <div>{merchant.name}</div>
-                  <div className="wp-mono">{merchant.ownerAddress.slice(0, 10)}…</div>
-                </td>
-                <td>
-                  <Badge tone={statusTone(merchant.status)}>{merchant.status}</Badge>
-                </td>
-                <td>{merchant.feeBps} bps</td>
-                <td className="wp-mono">{merchant.registryId ?? "—"}</td>
-                <td>{new Date(merchant.createdAt).toLocaleDateString()}</td>
-                <td>
-                  {merchant.status === "PENDING" || merchant.status === "SUSPENDED" ? (
-                    <Button small onClick={() => void onStatus(merchant.id, "approve")}>
-                      Approve
-                    </Button>
-                  ) : merchant.status === "ACTIVE" ? (
-                    <Button
-                      small
-                      variant="secondary"
-                      onClick={() => {
-                        if (window.confirm(`Suspend ${merchant.name}? They can no longer receive payments.`)) {
-                          void onStatus(merchant.id, "suspend");
-                        }
-                      }}
-                    >
-                      Suspend
-                    </Button>
-                  ) : null}
-                </td>
+        <div className="wp-table-wrap" role="region" aria-label="Merchants table" tabIndex={0}>
+          <table className="wp-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Status</th>
+                <th>Fee</th>
+                <th>Registry id</th>
+                <th>Created</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {merchants.map((merchant) => (
+                <tr key={merchant.id}>
+                  <td>
+                    <div>{merchant.name}</div>
+                    <div className="wp-mono">{merchant.ownerAddress.slice(0, 10)}…</div>
+                  </td>
+                  <td>
+                    <Badge tone={statusTone(merchant.status)}>{merchant.status}</Badge>
+                  </td>
+                  <td>{merchant.feeBps} bps</td>
+                  <td className="wp-mono">{merchant.registryId ?? "—"}</td>
+                  <td>{new Date(merchant.createdAt).toLocaleDateString()}</td>
+                  <td>
+                    {merchant.status === "PENDING" || merchant.status === "SUSPENDED" ? (
+                      <Button small onClick={() => void onStatus(merchant.id, "approve")}>
+                        Approve
+                      </Button>
+                    ) : merchant.status === "ACTIVE" ? (
+                      <Button
+                        small
+                        variant="secondary"
+                        onClick={() => {
+                          if (window.confirm(`Suspend ${merchant.name}? They can no longer receive payments.`)) {
+                            void onStatus(merchant.id, "suspend");
+                          }
+                        }}
+                      >
+                        Suspend
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );
@@ -407,35 +409,37 @@ function AuditLogs({ api }: { api: WPayApi }): React.ReactElement {
       {items.length === 0 ? (
         <EmptyState title="No audit entries" />
       ) : (
-        <table className="wp-table">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Action</th>
-              <th>Entity</th>
-              <th>Actor</th>
-              <th>Metadata</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((entry) => (
-              <tr key={entry.id}>
-                <td>{new Date(entry.createdAt).toLocaleString()}</td>
-                <td className="wp-mono">{entry.action}</td>
-                <td>
-                  {entry.entity}
-                  {entry.entityId ? <div className="wp-mono">{entry.entityId.slice(0, 10)}…</div> : null}
-                </td>
-                <td className="wp-mono">
-                  {entry.actorAddress ? `${entry.actorAddress.slice(0, 8)}…` : entry.actorId ?? "system"}
-                </td>
-                <td className="wp-mono" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>
-                  {entry.metadata ? JSON.stringify(entry.metadata) : "—"}
-                </td>
+        <div className="wp-table-wrap" role="region" aria-label="Audit log table" tabIndex={0}>
+          <table className="wp-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Action</th>
+                <th>Entity</th>
+                <th>Actor</th>
+                <th>Metadata</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((entry) => (
+                <tr key={entry.id}>
+                  <td>{new Date(entry.createdAt).toLocaleString()}</td>
+                  <td className="wp-mono">{entry.action}</td>
+                  <td>
+                    {entry.entity}
+                    {entry.entityId ? <div className="wp-mono">{entry.entityId.slice(0, 10)}…</div> : null}
+                  </td>
+                  <td className="wp-mono">
+                    {entry.actorAddress ? `${entry.actorAddress.slice(0, 8)}…` : entry.actorId ?? "system"}
+                  </td>
+                  <td className="wp-mono" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>
+                    {entry.metadata ? JSON.stringify(entry.metadata) : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );
@@ -490,24 +494,26 @@ function IndexerPanel({ api }: { api: WPayApi }): React.ReactElement {
           <Stat label="Tracked contracts" value={status?.checkpoints.length ?? "…"} />
         </div>
         {status && status.checkpoints.length > 0 ? (
-          <table className="wp-table" style={{ marginTop: 16 }}>
-            <thead>
-              <tr>
-                <th>Contract</th>
-                <th>Last ledger</th>
-                <th>Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {status.checkpoints.map((checkpoint) => (
-                <tr key={checkpoint.contractId}>
-                  <td className="wp-mono">{checkpoint.contractId.slice(0, 14)}…</td>
-                  <td>{checkpoint.lastLedger}</td>
-                  <td>{new Date(checkpoint.updatedAt).toLocaleString()}</td>
+          <div className="wp-table-wrap" role="region" aria-label="Indexer checkpoints table" tabIndex={0}>
+            <table className="wp-table" style={{ marginTop: 16 }}>
+              <thead>
+                <tr>
+                  <th>Contract</th>
+                  <th>Last ledger</th>
+                  <th>Updated</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {status.checkpoints.map((checkpoint) => (
+                  <tr key={checkpoint.contractId}>
+                    <td className="wp-mono">{checkpoint.contractId.slice(0, 14)}…</td>
+                    <td>{checkpoint.lastLedger}</td>
+                    <td>{new Date(checkpoint.updatedAt).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <EmptyState title="No checkpoints" description="The indexer writes one per contract after each batch." />
         )}
@@ -517,34 +523,36 @@ function IndexerPanel({ api }: { api: WPayApi }): React.ReactElement {
         {failures.length === 0 ? (
           <EmptyState title="No failures" description="All observed events were ingested." />
         ) : (
-          <table className="wp-table">
-            <thead>
-              <tr>
-                <th>Contract</th>
-                <th>Ledger</th>
-                <th>Kind</th>
-                <th>Reason</th>
-                <th>Attempts</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {failures.map((failure) => (
-                <tr key={failure.id}>
-                  <td className="wp-mono">{failure.contractId.slice(0, 10)}…</td>
-                  <td>{failure.ledger}</td>
-                  <td>{failure.kind}</td>
-                  <td>{failure.reason}</td>
-                  <td>{failure.attempts}</td>
-                  <td>
-                    <Button small variant="secondary" onClick={() => void resolve(failure.id)}>
-                      Mark resolved
-                    </Button>
-                  </td>
+          <div className="wp-table-wrap" role="region" aria-label="Unresolved indexer events table" tabIndex={0}>
+            <table className="wp-table">
+              <thead>
+                <tr>
+                  <th>Contract</th>
+                  <th>Ledger</th>
+                  <th>Kind</th>
+                  <th>Reason</th>
+                  <th>Attempts</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {failures.map((failure) => (
+                  <tr key={failure.id}>
+                    <td className="wp-mono">{failure.contractId.slice(0, 10)}…</td>
+                    <td>{failure.ledger}</td>
+                    <td>{failure.kind}</td>
+                    <td>{failure.reason}</td>
+                    <td>{failure.attempts}</td>
+                    <td>
+                      <Button small variant="secondary" onClick={() => void resolve(failure.id)}>
+                        Mark resolved
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>
@@ -844,63 +852,65 @@ function SettlementsPanel({
         {items.length === 0 ? (
           <EmptyState title="No settlement windows" />
         ) : (
-          <table className="wp-table">
-            <thead>
-              <tr>
-                <th>Token</th>
-                <th>Period</th>
-                <th>Total</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((row) => (
-                <tr key={row.id}>
-                  <td className="wp-mono">{row.token.slice(0, 12)}…</td>
-                  <td>
-                    {new Date(row.periodStart).toLocaleDateString()} –{" "}
-                    {new Date(row.periodEnd).toLocaleDateString()}
-                  </td>
-                  <td>{formatAmount(row.total)}</td>
-                  <td>
-                    <Badge tone={statusTone(row.status)}>{row.status}</Badge>
-                  </td>
-                  <td>
-                    <div className="wp-stack" style={{ gap: 6 }}>
-                      <div className="wp-row">
-                        <Input
-                          value={linkValues[row.id] ?? ""}
-                          onChange={(value) =>
-                            setLinkValues((current) => ({ ...current, [row.id]: value }))
-                          }
-                          placeholder="window id"
-                        />
-                        <Button small variant="secondary" onClick={() => void link(row.id)}>
-                          Link
-                        </Button>
-                      </div>
-                      <div className="wp-row">
-                        <Button small onClick={() => void buildIntents(row.id)}>
-                          Build intents
-                        </Button>
-                        {row.status === "CLOSED" ? (
-                          <Button small onClick={() => void execute(row.id)}>
-                            Execute
-                          </Button>
-                        ) : null}
-                        {row.status !== "EXECUTED" ? (
-                          <Button small variant="danger" onClick={() => void cancel(row.id)}>
-                            Cancel
-                          </Button>
-                        ) : null}
-                      </div>
-                    </div>
-                  </td>
+          <div className="wp-table-wrap" role="region" aria-label="Settlement windows table" tabIndex={0}>
+            <table className="wp-table">
+              <thead>
+                <tr>
+                  <th>Token</th>
+                  <th>Period</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((row) => (
+                  <tr key={row.id}>
+                    <td className="wp-mono">{row.token.slice(0, 12)}…</td>
+                    <td>
+                      {new Date(row.periodStart).toLocaleDateString()} –{" "}
+                      {new Date(row.periodEnd).toLocaleDateString()}
+                    </td>
+                    <td>{formatAmount(row.total)}</td>
+                    <td>
+                      <Badge tone={statusTone(row.status)}>{row.status}</Badge>
+                    </td>
+                    <td>
+                      <div className="wp-stack" style={{ gap: 6 }}>
+                        <div className="wp-row">
+                          <Input
+                            value={linkValues[row.id] ?? ""}
+                            onChange={(value) =>
+                              setLinkValues((current) => ({ ...current, [row.id]: value }))
+                            }
+                            placeholder="window id"
+                          />
+                          <Button small variant="secondary" onClick={() => void link(row.id)}>
+                            Link
+                          </Button>
+                        </div>
+                        <div className="wp-row">
+                          <Button small onClick={() => void buildIntents(row.id)}>
+                            Build intents
+                          </Button>
+                          {row.status === "CLOSED" ? (
+                            <Button small onClick={() => void execute(row.id)}>
+                              Execute
+                            </Button>
+                          ) : null}
+                          {row.status !== "EXECUTED" ? (
+                            <Button small variant="danger" onClick={() => void cancel(row.id)}>
+                              Cancel
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>

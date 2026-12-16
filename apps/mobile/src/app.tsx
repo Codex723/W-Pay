@@ -11,6 +11,31 @@ const api = new WPayApi({ baseUrl: resolved.url });
 const checkoutBase =
   viteEnv?.VITE_CHECKOUT_URL?.replace(/\/+$/, "") ?? "https://wpay-web.vercel.app";
 
+async function writeClipboard(text: string): Promise<void> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    // Some iOS/WebKit and embedded webviews reject the async clipboard API.
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } finally {
+    document.body.removeChild(area);
+  }
+  if (!copied) throw new Error("clipboard unavailable");
+}
+
 export function App(): React.ReactElement {
   const [number, setNumber] = useState("");
   const [invoice, setInvoice] = useState<InvoiceRecord | null>(null);
@@ -27,6 +52,7 @@ export function App(): React.ReactElement {
     setBusy(true);
     setError(null);
     setInvoice(null);
+    setCopied(false);
     try {
       const found = await api.invoices.public(number.trim().toUpperCase());
       setInvoice(found);
@@ -40,8 +66,9 @@ export function App(): React.ReactElement {
   async function copyLink(): Promise<void> {
     if (!invoice) return;
     const url = `${checkoutBase}/?invoice=${encodeURIComponent(invoice.number)}`;
+    setError(null);
     try {
-      await navigator.clipboard.writeText(url);
+      await writeClipboard(url);
       setCopied(true);
     } catch {
       setError("clipboard is not available on this device");

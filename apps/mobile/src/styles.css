@@ -1,19 +1,27 @@
 .mobile-shell {
+  width: 100%;
   max-width: 480px;
   margin: 0 auto;
-  padding: 20px 16px 48px;
+  padding: 20px 16px calc(48px + env(safe-area-inset-bottom));
   min-height: 100vh;
+  overflow-wrap: anywhere;
 }
 .mobile-brand {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 20px;
 }
 .mobile-amount {
   font-family: var(--wp-mono);
-  font-size: 34px;
+  font-size: clamp(26px, 9vw, 34px);
   margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.mobile-shell .wp-card > .wp-btn {
+  width: 100%;
 }
 .mobile-note {
   font-size: 12px;

@@ -83,30 +83,90 @@ are enforced by review, not by a coverage threshold in CI.
 ### Playwright browser flow
 
 ```bash
-pnpm exec playwright install --with-deps chromium
+pnpm exec playwright install --with-deps chromium firefox webkit
 pnpm test:browser
 ```
 
-Nine Chromium tests run in three projects, each against its own Next dev server
-built once by `tests/playwright/prepare.mjs`:
+Ninety tests run in twenty projects: four apps × five browser profiles. Every
+project runs against a production build produced once per run by
+`tests/playwright/prepare.mjs`; the Next apps are served with `next start` and
+the mobile PWA with `vite preview`.
 
-- **checkout** (5): the customer app with a mocked Freighter provider and mocked
-  API routes. A missing wallet is reported instead of paying, merchant details
-  and the fee split are shown before signing, a normal connect/sign/submit
-  sequence submits exactly one transaction and shows the confirmed hash with a
-  receipt and Explorer link, a `FAILED` submission surfaces an error without
-  marking the invoice paid, and `/landing` renders separately without replacing
-  checkout.
-- **merchant** (2): signs in, shows merchant status/fee/registry and API-backed
-  analytics, switches to the Payments tab and renders the payment row; a rejected
-  sign-in shows an error instead of an empty dashboard.
-- **admin** (2): signs in, shows health and indexer failure counts; a `USER`
-  account is refused operator access.
+Browser support matrix:
 
-Measured 2026-11-22: 9 passed (2.1 min, Playwright 1.65 with the cached
-Chromium build). The CI `browser` job runs the same suite. These tests exercise
-the UI and wallet adapter contract; they do not load the real Freighter
-extension or submit to Testnet.
+| Profile | Engine | Viewport / device |
+| --- | --- | --- |
+| `chromium-desktop` | Chromium | Playwright `Desktop Chrome` |
+| `firefox-desktop` | Firefox | Playwright `Desktop Firefox` |
+| `webkit-desktop` | WebKit | Playwright `Desktop Safari` |
+| `chromium-mobile-360` | Chromium | Pixel 7 UA/touch/DPR, pinned to 360×800 CSS px |
+| `webkit-mobile-360` | WebKit | iPhone 13 UA/touch/DPR, pinned to 360×800 CSS px |
+
+App coverage (each test runs on all five profiles):
+
+- **checkout** (8 tests, 40 runs): the customer app with a mocked Freighter
+  provider and mocked API routes. Covers a missing wallet, merchant details and
+  fee split, QR rendering, mocked connect/sign/submit with a single submission
+  and receipt/Explorer link, failed submission without marking the invoice
+  paid, retry after `FAILED`→`SUCCESS`, payment-link redemption into a payable
+  invoice, and the separate `/landing` page.
+- **merchant** (3 tests, 15 runs): signs in and shows merchant status/fee/registry
+  plus API-backed analytics and payments; rejected sign-in error; navigates all
+  eight sections, creates an invoice, and exercises primary controls and table
+  scroll regions.
+- **admin** (3 tests, 15 runs): signs in, shows health and indexer failure
+  counts, resolves indexer events and action controls; refuses a `USER`
+  account; navigates every operator section including audit, indexer, treasury
+  and settlement forms.
+- **mobile PWA** (4 tests, 20 runs): invoice lookup and copy at 360px with long
+  memo wrapping, async clipboard rejection falling back to `execCommand`,
+  lookup error and recovery, and manifest/icon metadata served from the built
+  Vite bundle.
+
+Shared assertions in `tests/playwright/helpers.ts` enforce:
+
+- No document-level horizontal overflow (1px tolerance) after each primary view.
+- Primary buttons, inputs, tabs and links are at least 44px tall/wide, visible,
+  and fully inside the viewport without clipping.
+- Every dashboard table is wrapped in a focusable `role="region"` horizontal
+  scroll container (`tabindex="0"`, `aria-label` ending in “table”) with
+  `overflow-x: auto` or `scroll`.
+- Mobile inputs use 16px text to avoid iOS Safari focus zoom; reduced-motion
+  emulation disables animation-dependent waits so tests do not flake on
+  transitions.
+
+Failure diagnostics: traces use `retain-on-failure`, screenshots use
+`only-on-failure`, and CI uploads `playwright-report/` plus `test-results/` on
+failure. The CI `browser` job installs all three engines, has a 25-minute
+timeout, and runs the same 90-test matrix.
+
+Measured 2026-12-16: **90 passed (5.6 min)** on Playwright 1.65 with one worker
+and all three engines installed. Cross-browser findings fixed during coverage:
+
+- WebKit upgraded localhost assets to HTTPS when the production CSP included
+  `upgrade-insecure-requests`; the middleware now only emits that directive for
+  HTTPS requests (`x-forwarded-proto: https` or an HTTPS request URL). Without
+  this, WebKit loaded the HTML shell but no CSS/JS, producing short controls and
+  non-hydrating dashboards.
+- Long transaction hashes in checkout alerts and receipts overflowed at 360px;
+  `.wp-alert` and receipt values now wrap anywhere.
+- Dashboard tables, controls, navigation and long invoice/memo text were adapted
+  for 360px widths; tables scroll inside accessible wrappers rather than
+  overflowing the page, and primary controls meet the 44px touch target.
+
+Exclusions and follow-ups:
+
+- Real Freighter extension signing remains an opt-in Chromium-only run
+  (`pnpm test:e2e:freighter`); this matrix mocks the provider and API.
+- Firefox Android is not emulated; mobile coverage uses Chromium (Pixel 7) and
+  WebKit (iPhone 13) profiles at 360px. Desktop Edge is covered by the Chromium
+  engine, and Safari on macOS is approximated by Playwright WebKit on Linux.
+- No native wallet apps, mainnet transactions, camera QR scanning, pixel
+  snapshots, PWA install prompts, service-worker/offline behavior or real-device
+  network conditions are covered. The PWA test verifies the built manifest,
+  icons and 360px responsive behavior, not installability on a physical device.
+- A real-device smoke pass on iOS Safari and Android Chrome is a recommended
+  follow-up before a release that changes wallet or mobile checkout UX.
 
 ## Soroban resource measurements
 
@@ -304,7 +364,12 @@ keyless OIDC, then verifies signatures before Helm upgrade.
 - Mainnet execution, real funds, or any external audit.
 - The real Freighter extension in a browser. The Playwright suite mocks the
   provider; the adapter and signing helpers are unit tested. The Testnet invoice
-  run used generated keypairs through the SDK.
+  run used generated keypairs through the SDK. Real-extension signing is covered
+  only by the opt-in `pnpm test:e2e:freighter` Chromium run, not CI.
+- Real iOS Safari, Android Chrome or Firefox Android devices. The Playwright
+  matrix approximates mobile engines with pinned 360×800 profiles; physical
+  devices, native wallet apps, PWA install/offline behavior and pixel snapshots
+  are not part of CI.
 - Real-wallet Testnet submission from the browser (the API-side Testnet E2E runs
   are recorded in `deployments/testnet-e2e.json` and
   `deployments/testnet-invoice-e2e.json`, but neither loads Freighter).

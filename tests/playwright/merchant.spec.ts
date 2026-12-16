@@ -1,8 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
+import {
+  expectAccessibleTableRegions,
+  expectNoHorizontalOverflow,
+  expectTouchTarget,
+} from "./helpers";
 
 const API = "http://localhost:4100";
 const WALLET = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const MERCHANT_ID = "mer_playwright";
+const NOW = new Date().toISOString();
 const SESSION = {
   accessToken: "playwright-access-token",
   expiresIn: 900,
@@ -26,7 +32,7 @@ const MERCHANT = {
   status: "ACTIVE",
   website: null,
   description: null,
-  createdAt: new Date().toISOString(),
+  createdAt: NOW,
 };
 const PAYMENT = {
   id: "pay_playwright",
@@ -41,26 +47,118 @@ const PAYMENT = {
   memo: "playwright",
   txHash: "a".repeat(64),
   contractPaymentId: "1",
-  createdAt: new Date().toISOString(),
-  settledAt: new Date().toISOString(),
+  createdAt: NOW,
+  settledAt: NOW,
+};
+const INVOICE = {
+  id: "inv_merchant_1",
+  number: "INV-MER-1",
+  merchantId: MERCHANT_ID,
+  token: "native",
+  amount: "10000000",
+  memo: "order 1",
+  status: "OPEN",
+  dueAt: new Date(Date.now() + 86_400_000).toISOString(),
+  paidAt: null,
+  paymentId: null,
+  contractInvoiceId: null,
+  contractPaymentId: null,
+  txHash: null,
+  customerEmail: null,
+  createdAt: NOW,
+};
+const CREATED_INVOICE = {
+  ...INVOICE,
+  id: "inv_merchant_new",
+  number: "INV-NEW-1",
+  memo: "new order",
+};
+const LINK = {
+  id: "link_merchant_1",
+  merchantId: MERCHANT_ID,
+  slug: "coffee-club",
+  token: "native",
+  amount: "5000000",
+  memo: null,
+  description: "Coffee subscription",
+  active: true,
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+  maxUses: 5,
+  uses: 1,
+  createdAt: NOW,
+  updatedAt: NOW,
+};
+const REFUND = {
+  id: "refund_merchant_1",
+  paymentId: PAYMENT.id,
+  merchantId: MERCHANT_ID,
+  payerAddress: WALLET,
+  amount: "1000000",
+  reason: "damaged item",
+  status: "PENDING",
+  contractRefundId: null,
+  txHash: null,
+  createdAt: NOW,
+  decidedAt: null,
+};
+const SETTLEMENT = {
+  id: "settlement_merchant_1",
+  token: "native",
+  periodStart: NOW,
+  periodEnd: new Date(Date.now() + 86_400_000).toISOString(),
+  status: "OPEN",
+  total: "25000000",
+};
+const PLAN = {
+  id: "plan_merchant_1",
+  merchantId: MERCHANT_ID,
+  token: "native",
+  amount: "5000000",
+  intervalSecs: 2_592_000,
+  active: true,
+  planIdOnChain: "1",
+  createdAt: NOW,
+};
+const SUBSCRIPTION = {
+  id: "sub_merchant_1",
+  planId: PLAN.id,
+  subscriber: WALLET,
+  prepaid: "5000000",
+  cyclesCharged: 1,
+  nextDueAt: new Date(Date.now() + 86_400_000).toISOString(),
+  status: "ACTIVE",
+  createdAt: NOW,
+};
+const WEBHOOK = {
+  id: "wh_merchant_1",
+  merchantId: MERCHANT_ID,
+  url: "https://merchant.example/wpay-hook",
+  events: ["payment.settled"],
+  active: true,
+  createdAt: NOW,
+};
+const API_KEY = {
+  id: "key_merchant_1",
+  name: "server key",
+  prefix: "wpay_live_1234",
+  merchantId: MERCHANT_ID,
+  createdAt: NOW,
+  lastUsedAt: null,
+  revokedAt: null,
 };
 
-async function signIn(page: Page): Promise<void> {
-  await page.goto("/");
-  await page.getByLabel("Email").fill("merchant@wpay.test");
-  await page.getByLabel("Password").fill("correct-horse-battery");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByText("Merchant operations")).toBeVisible();
-}
-
-test("signs in and shows only API-backed merchant data", async ({ page }) => {
+async function mockMerchantApi(page: Page): Promise<void> {
   await page.route(`${API}/**`, async (route) => {
-    const path = new URL(route.request().url()).pathname;
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
     const json = (status: number, body: unknown) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (path === "/v1/auth/csrf") return json(200, { csrfToken: SESSION.csrfToken });
     if (path === "/v1/auth/refresh") return json(401, { code: "UNAUTHENTICATED" });
     if (path === "/v1/auth/login") return json(201, SESSION);
     if (path === "/v1/auth/me") return json(200, SESSION.user);
+    if (path === "/v1/auth/logout") return json(200, { revoked: true });
     if (path === "/v1/merchants") return json(200, { items: [MERCHANT], nextCursor: null });
     if (path === "/v1/analytics/overview") {
       return json(200, {
@@ -73,23 +171,70 @@ test("signs in and shows only API-backed merchant data", async ({ page }) => {
         refundCount: 0,
         pendingRefunds: 0,
         averagePayment: "25000000",
-        daily: [],
+        daily: [{ date: "2026-12-01", volume: "25000000", count: 1 }],
       });
     }
     if (path === "/v1/payments") return json(200, { items: [PAYMENT], nextCursor: null });
-    return json(404, { code: "NOT_FOUND" });
+    if (path === "/v1/invoices") {
+      return method === "POST"
+        ? json(201, CREATED_INVOICE)
+        : json(200, { items: [INVOICE], nextCursor: null });
+    }
+    if (path === "/v1/payment-links") {
+      return method === "POST" ? json(201, LINK) : json(200, { items: [LINK], nextCursor: null });
+    }
+    if (path === `/v1/payment-links/${LINK.id}`) return json(200, LINK);
+    if (path === "/v1/refunds") return json(200, { items: [REFUND], nextCursor: null });
+    if (path === "/v1/settlements") return json(200, { items: [SETTLEMENT], nextCursor: null });
+    if (path === "/v1/subscriptions/plans") {
+      return method === "POST"
+        ? json(201, { ...PLAN, transaction: null })
+        : json(200, { items: [PLAN], nextCursor: null });
+    }
+    if (path === "/v1/subscriptions") {
+      return json(200, { items: [SUBSCRIPTION], nextCursor: null });
+    }
+    if (path === "/v1/webhooks") {
+      return json(200, { items: [WEBHOOK], nextCursor: null });
+    }
+    if (path === "/v1/api-keys") return json(200, { items: [API_KEY], nextCursor: null });
+    return json(404, { code: "NOT_FOUND", message: "not mocked" });
   });
+}
 
+async function signIn(page: Page): Promise<void> {
+  await page.goto("/");
+  await expectNoHorizontalOverflow(page, "merchant login");
+  await expectTouchTarget(page.getByLabel("Email"), "Email input");
+  await expectTouchTarget(page.getByLabel("Password"), "Password input");
+  await expectTouchTarget(page.getByRole("button", { name: "Sign in", exact: true }), "Sign in button");
+  await page.getByLabel("Email").fill("merchant@wpay.test");
+  await page.getByLabel("Password").fill("correct-horse-battery");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText("Merchant operations")).toBeVisible();
+}
+
+test("signs in and shows only API-backed merchant data", async ({ page }) => {
+  await mockMerchantApi(page);
   await signIn(page);
   await expect(page.getByText("ACTIVE", { exact: true })).toBeVisible();
   await expect(page.getByText("250 bps fee")).toBeVisible();
   await expect(page.getByText("registry #12")).toBeVisible();
   await expect(page.getByText("Gross volume (30d)")).toBeVisible();
   await expect(page.getByText("2.5", { exact: true }).first()).toBeVisible();
+  await expectNoHorizontalOverflow(page, "merchant overview");
+  await expectAccessibleTableRegions(page);
+  await expectTouchTarget(page.getByRole("button", { name: "Sign out" }), "Sign out button");
+  const overviewTab = page.getByRole("tab", { name: "Overview", exact: true });
+  const paymentsTab = page.getByRole("tab", { name: "Payments", exact: true });
+  await expectTouchTarget(overviewTab, "Overview tab");
+  await expectTouchTarget(paymentsTab, "Payments tab");
 
-  await page.getByRole("tab", { name: "Payments", exact: true }).click();
+  await paymentsTab.click();
   await expect(page.getByText("0.0625", { exact: true })).toBeVisible();
   await expect(page.getByText("SETTLED", { exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page, "merchant payments");
+  await expectAccessibleTableRegions(page);
 });
 
 test("explains a rejected sign-in instead of rendering an empty dashboard", async ({ page }) => {
@@ -97,15 +242,106 @@ test("explains a rejected sign-in instead of rendering an empty dashboard", asyn
     const path = new URL(route.request().url()).pathname;
     const json = (status: number, body: unknown) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (path === "/v1/auth/csrf") return json(200, { csrfToken: SESSION.csrfToken });
     if (path === "/v1/auth/refresh") return json(401, { code: "UNAUTHENTICATED" });
     if (path === "/v1/auth/login") return json(401, { message: "invalid credentials" });
     return json(404, { code: "NOT_FOUND" });
   });
 
   await page.goto("/");
+  await expectNoHorizontalOverflow(page, "merchant login");
+  await expectTouchTarget(page.getByLabel("Email"), "Email input");
+  await expectTouchTarget(page.getByLabel("Password"), "Password input");
+  await expectTouchTarget(page.getByRole("button", { name: "Sign in", exact: true }), "Sign in button");
   await page.getByLabel("Email").fill("merchant@wpay.test");
   await page.getByLabel("Password").fill("wrong-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText(/invalid credentials/i)).toBeVisible();
   await expect(page.getByText("Merchant operations")).toHaveCount(0);
+});
+
+test("navigates every section and creates an invoice on a narrow viewport", async ({ page }) => {
+  await mockMerchantApi(page);
+  await signIn(page);
+  await expectNoHorizontalOverflow(page, "merchant overview");
+  await expectAccessibleTableRegions(page);
+
+  const sections = [
+    "Payments",
+    "Invoices",
+    "Links",
+    "Refunds",
+    "Settlements",
+    "Subscriptions",
+    "Developers",
+    "Overview",
+  ];
+  for (const section of sections) {
+    const tab = page.getByRole("tab", { name: section, exact: true });
+    await expectTouchTarget(tab, `${section} tab`);
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expectNoHorizontalOverflow(page, `merchant ${section} section`);
+  }
+
+  await page.getByRole("tab", { name: "Payments", exact: true }).click();
+  await expect(page.getByText("SETTLED", { exact: true })).toBeVisible();
+  await expectAccessibleTableRegions(page);
+
+  await page.getByRole("tab", { name: "Invoices", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Create invoice" })).toBeVisible();
+  const amountInput = page.getByLabel("Amount (stroops)");
+  const assetInput = page.getByLabel("Asset contract");
+  const createInvoice = page.getByRole("button", { name: "Create invoice" });
+  await expectTouchTarget(amountInput, "Invoice amount input");
+  await expectTouchTarget(assetInput, "Invoice asset input");
+  await expectTouchTarget(createInvoice, "Create invoice button");
+  await amountInput.fill("10000000");
+  await assetInput.fill("CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4");
+  await createInvoice.click();
+  await expect(page.getByText(/Invoice INV-NEW-1 created/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open checkout" })).toBeVisible();
+  await expectNoHorizontalOverflow(page, "merchant invoices after create");
+  await expectAccessibleTableRegions(page);
+
+  await page.getByRole("tab", { name: "Links", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Create payment link" })).toBeVisible();
+  await expectTouchTarget(
+    page.getByRole("button", { name: "Create payment link" }),
+    "Create payment link button",
+  );
+  await expectNoHorizontalOverflow(page, "merchant links");
+  await expectAccessibleTableRegions(page);
+
+  await page.getByRole("tab", { name: "Refunds", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Refund requests" })).toBeVisible();
+  await expectTouchTarget(
+    page.getByRole("button", { name: "Connect settlement wallet" }),
+    "Connect settlement wallet button",
+  );
+  await expectNoHorizontalOverflow(page, "merchant refunds");
+  await expectAccessibleTableRegions(page);
+
+  await page.getByRole("tab", { name: "Settlements", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Settlement batches" })).toBeVisible();
+  await expectNoHorizontalOverflow(page, "merchant settlements");
+  await expectAccessibleTableRegions(page);
+
+  await page.getByRole("tab", { name: "Subscriptions", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Create subscription plan" })).toBeVisible();
+  await expectTouchTarget(
+    page.getByRole("button", { name: "Save plan" }),
+    "Save subscription plan button",
+  );
+  await expectNoHorizontalOverflow(page, "merchant subscriptions");
+  await expectAccessibleTableRegions(page);
+
+  await page.getByRole("tab", { name: "Developers", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Webhooks" })).toBeVisible();
+  await expectTouchTarget(page.getByLabel("Endpoint URL"), "Webhook endpoint input");
+  await expectTouchTarget(page.getByLabel("Key name"), "API key name input");
+  await expectTouchTarget(page.getByRole("button", { name: "Register webhook" }), "Register webhook button");
+  await expectTouchTarget(page.getByRole("button", { name: "Create key" }), "Create key button");
+  await expectNoHorizontalOverflow(page, "merchant developers");
+  await expectAccessibleTableRegions(page);
 });

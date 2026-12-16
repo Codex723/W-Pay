@@ -21,7 +21,11 @@ export function middleware(request: NextRequest) {
 
   const nonce = btoa(crypto.randomUUID());
   const connect = ["'self'", apiOrigin()].filter(Boolean).join(" ");
-  const csp = [
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const isSecure = forwardedProto
+    ? forwardedProto === "https"
+    : request.nextUrl.protocol === "https:";
+  const directives = [
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
@@ -33,8 +37,11 @@ export function middleware(request: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
     `connect-src ${connect}`,
     "manifest-src 'self'",
-    "upgrade-insecure-requests",
-  ].join("; ");
+  ];
+  // WebKit upgrades relative assets on http://localhost when this directive is
+  // present, so only send it when the request itself is HTTPS.
+  if (isSecure) directives.push("upgrade-insecure-requests");
+  const csp = directives.join("; ");
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);

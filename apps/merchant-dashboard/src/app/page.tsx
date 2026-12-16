@@ -427,24 +427,26 @@ function Overview({ api, merchantId }: { api: WPayApi; merchantId: string }): Re
         {data.daily.length === 0 ? (
           <EmptyState title="No settled payments yet" />
         ) : (
-          <table className="wp-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Volume</th>
-                <th>Payments</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.daily.map((entry) => (
-                <tr key={entry.date}>
-                  <td>{entry.date}</td>
-                  <td>{formatAmount(entry.volume)}</td>
-                  <td>{entry.count}</td>
+          <div className="wp-table-wrap" role="region" aria-label="Daily volume table" tabIndex={0}>
+            <table className="wp-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Volume</th>
+                  <th>Payments</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.daily.map((entry) => (
+                  <tr key={entry.date}>
+                    <td>{entry.date}</td>
+                    <td>{formatAmount(entry.volume)}</td>
+                    <td>{entry.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>
@@ -474,32 +476,34 @@ function Payments({
       {items.length === 0 ? (
         <EmptyState title="No payments yet" description="Payments appear here as soon as they are created." />
       ) : (
-        <table className="wp-table">
-          <thead>
-            <tr>
-              <th>Created</th>
-              <th>Amount</th>
-              <th>Fee</th>
-              <th>Refunded</th>
-              <th>Status</th>
-              <th>Payer</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((payment) => (
-              <tr key={payment.id}>
-                <td>{new Date(payment.createdAt).toLocaleString()}</td>
-                <td>{formatAmount(payment.amount)}</td>
-                <td>{formatAmount(payment.fee)}</td>
-                <td>{formatAmount(payment.refunded)}</td>
-                <td>
-                  <Badge tone={statusTone(payment.status)}>{payment.status}</Badge>
-                </td>
-                <td className="wp-mono">{payment.payerAddress.slice(0, 8)}…</td>
+        <div className="wp-table-wrap" role="region" aria-label="Payments table" tabIndex={0}>
+          <table className="wp-table">
+            <thead>
+              <tr>
+                <th>Created</th>
+                <th>Amount</th>
+                <th>Fee</th>
+                <th>Refunded</th>
+                <th>Status</th>
+                <th>Payer</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((payment) => (
+                <tr key={payment.id}>
+                  <td>{new Date(payment.createdAt).toLocaleString()}</td>
+                  <td>{formatAmount(payment.amount)}</td>
+                  <td>{formatAmount(payment.fee)}</td>
+                  <td>{formatAmount(payment.refunded)}</td>
+                  <td>
+                    <Badge tone={statusTone(payment.status)}>{payment.status}</Badge>
+                  </td>
+                  <td className="wp-mono">{payment.payerAddress.slice(0, 8)}…</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );
@@ -613,40 +617,42 @@ function Invoices({
         {items.length === 0 ? (
           <EmptyState title="No invoices yet" />
         ) : (
-          <table className="wp-table">
-            <thead>
-              <tr>
-                <th>Number</th>
-                <th>Amount</th>
-                <th>Due</th>
-                <th>Status</th>
-                <th>Transaction</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((invoice) => (
-                <tr key={invoice.id}>
-                  <td className="wp-mono">{invoice.number}</td>
-                  <td>{formatAmount(invoice.amount)}</td>
-                  <td>{new Date(invoice.dueAt).toLocaleDateString()}</td>
-                  <td>
-                    <Badge tone={statusTone(invoice.status)}>{invoice.status}</Badge>
-                  </td>
-                  <td className="wp-mono">
-                    {invoice.txHash ? `${invoice.txHash.slice(0, 10)}…` : "—"}
-                  </td>
-                  <td>
-                    {invoice.status === "OPEN" ? (
-                      <Button small variant="secondary" onClick={() => void cancel(invoice.id)}>
-                        Cancel
-                      </Button>
-                    ) : null}
-                  </td>
+          <div className="wp-table-wrap" role="region" aria-label="Invoices table" tabIndex={0}>
+            <table className="wp-table">
+              <thead>
+                <tr>
+                  <th>Number</th>
+                  <th>Amount</th>
+                  <th>Due</th>
+                  <th>Status</th>
+                  <th>Transaction</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((invoice) => (
+                  <tr key={invoice.id}>
+                    <td className="wp-mono">{invoice.number}</td>
+                    <td>{formatAmount(invoice.amount)}</td>
+                    <td>{new Date(invoice.dueAt).toLocaleDateString()}</td>
+                    <td>
+                      <Badge tone={statusTone(invoice.status)}>{invoice.status}</Badge>
+                    </td>
+                    <td className="wp-mono">
+                      {invoice.txHash ? `${invoice.txHash.slice(0, 10)}…` : "—"}
+                    </td>
+                    <td>
+                      {invoice.status === "OPEN" ? (
+                        <Button small variant="secondary" onClick={() => void cancel(invoice.id)}>
+                          Cancel
+                        </Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>
@@ -787,53 +793,55 @@ function PaymentLinks({
         {items.length === 0 ? (
           <EmptyState title="No payment links yet" />
         ) : (
-          <table className="wp-table">
-            <thead>
-              <tr>
-                <th>Link</th>
-                <th>Amount</th>
-                <th>Uses</th>
-                <th>Expires</th>
-                <th>Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((link) => (
-                <tr key={link.id}>
-                  <td className="wp-mono">{link.slug}</td>
-                  <td>{formatAmount(link.amount)}</td>
-                  <td>
-                    {link.uses}
-                    {link.maxUses !== null ? ` / ${link.maxUses}` : ""}
-                  </td>
-                  <td>
-                    {link.expiresAt
-                      ? new Date(link.expiresAt).toLocaleDateString()
-                      : "—"}
-                  </td>
-                  <td>
-                    <Badge tone={status(link) === "ACTIVE" ? "success" : "neutral"}>
-                      {status(link)}
-                    </Badge>
-                  </td>
-                  <td>
-                    <div className="wp-row">
-                      <Button small variant="secondary" onClick={() => void copy(link.slug)}>
-                        Copy link
-                      </Button>
-                      <a href={linkUrl(link.slug)} target="_blank" rel="noreferrer noopener">
-                        Open
-                      </a>
-                      <Button small variant="secondary" onClick={() => void toggle(link)}>
-                        {link.active ? "Pause" : "Activate"}
-                      </Button>
-                    </div>
-                  </td>
+          <div className="wp-table-wrap" role="region" aria-label="Payment links table" tabIndex={0}>
+            <table className="wp-table">
+              <thead>
+                <tr>
+                  <th>Link</th>
+                  <th>Amount</th>
+                  <th>Uses</th>
+                  <th>Expires</th>
+                  <th>Status</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((link) => (
+                  <tr key={link.id}>
+                    <td className="wp-mono">{link.slug}</td>
+                    <td>{formatAmount(link.amount)}</td>
+                    <td>
+                      {link.uses}
+                      {link.maxUses !== null ? ` / ${link.maxUses}` : ""}
+                    </td>
+                    <td>
+                      {link.expiresAt
+                        ? new Date(link.expiresAt).toLocaleDateString()
+                        : "—"}
+                    </td>
+                    <td>
+                      <Badge tone={status(link) === "ACTIVE" ? "success" : "neutral"}>
+                        {status(link)}
+                      </Badge>
+                    </td>
+                    <td>
+                      <div className="wp-row">
+                        <Button small variant="secondary" onClick={() => void copy(link.slug)}>
+                          Copy link
+                        </Button>
+                        <a href={linkUrl(link.slug)} target="_blank" rel="noreferrer noopener">
+                          Open
+                        </a>
+                        <Button small variant="secondary" onClick={() => void toggle(link)}>
+                          {link.active ? "Pause" : "Activate"}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>
@@ -1003,52 +1011,54 @@ function Refunds({
       {items.length === 0 ? (
         <EmptyState title="No refund requests" />
       ) : (
-        <table className="wp-table">
-          <thead>
-            <tr>
-              <th>Amount</th>
-              <th>Reason</th>
-              <th>Status</th>
-              <th>Requested</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((refund) => (
-              <tr key={refund.id}>
-                <td>{formatAmount(refund.amount)}</td>
-                <td>{refund.reason}</td>
-                <td>
-                  <Badge tone={statusTone(refund.status)}>{refund.status}</Badge>
-                </td>
-                <td>{new Date(refund.createdAt).toLocaleDateString()}</td>
-                <td className="wp-row">
-                  {refund.status === "PENDING" ? (
-                    <>
-                      <Button small onClick={() => void approve(refund.id)}>
-                        Approve
-                      </Button>
-                      <Button small variant="secondary" onClick={() => void reject(refund.id)}>
-                        Reject
-                      </Button>
-                    </>
-                  ) : null}
-                  {refund.status === "APPROVED" &&
-                  refund.contractRefundId &&
-                  !submitted.includes(refund.id) ? (
-                    <Button
-                      small
-                      variant="secondary"
-                      onClick={() => void signRefundApproval(refund.id)}
-                    >
-                      Sign approval
-                    </Button>
-                  ) : null}
-                </td>
+        <div className="wp-table-wrap" role="region" aria-label="Refund requests table" tabIndex={0}>
+          <table className="wp-table">
+            <thead>
+              <tr>
+                <th>Amount</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th>Requested</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((refund) => (
+                <tr key={refund.id}>
+                  <td>{formatAmount(refund.amount)}</td>
+                  <td>{refund.reason}</td>
+                  <td>
+                    <Badge tone={statusTone(refund.status)}>{refund.status}</Badge>
+                  </td>
+                  <td>{new Date(refund.createdAt).toLocaleDateString()}</td>
+                  <td className="wp-row">
+                    {refund.status === "PENDING" ? (
+                      <>
+                        <Button small onClick={() => void approve(refund.id)}>
+                          Approve
+                        </Button>
+                        <Button small variant="secondary" onClick={() => void reject(refund.id)}>
+                          Reject
+                        </Button>
+                      </>
+                    ) : null}
+                    {refund.status === "APPROVED" &&
+                    refund.contractRefundId &&
+                    !submitted.includes(refund.id) ? (
+                      <Button
+                        small
+                        variant="secondary"
+                        onClick={() => void signRefundApproval(refund.id)}
+                      >
+                        Sign approval
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );
@@ -1092,31 +1102,33 @@ function Settlements({
           description="Batches created by the platform operator appear here."
         />
       ) : (
-        <table className="wp-table">
-          <thead>
-            <tr>
-              <th>Token</th>
-              <th>Period</th>
-              <th>Total</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((entry) => (
-              <tr key={entry.id}>
-                <td className="wp-mono">{entry.token.slice(0, 12)}…</td>
-                <td>
-                  {new Date(entry.periodStart).toLocaleDateString()} –{" "}
-                  {new Date(entry.periodEnd).toLocaleDateString()}
-                </td>
-                <td>{formatAmount(entry.total)}</td>
-                <td>
-                  <Badge tone={statusTone(entry.status)}>{entry.status}</Badge>
-                </td>
+        <div className="wp-table-wrap" role="region" aria-label="Settlement batches table" tabIndex={0}>
+          <table className="wp-table">
+            <thead>
+              <tr>
+                <th>Token</th>
+                <th>Period</th>
+                <th>Total</th>
+                <th>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((entry) => (
+                <tr key={entry.id}>
+                  <td className="wp-mono">{entry.token.slice(0, 12)}…</td>
+                  <td>
+                    {new Date(entry.periodStart).toLocaleDateString()} –{" "}
+                    {new Date(entry.periodEnd).toLocaleDateString()}
+                  </td>
+                  <td>{formatAmount(entry.total)}</td>
+                  <td>
+                    <Badge tone={statusTone(entry.status)}>{entry.status}</Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );
@@ -1249,30 +1261,32 @@ function Subscriptions({
         {plans.length === 0 ? (
           <EmptyState title="No plans yet" />
         ) : (
-          <table className="wp-table">
-            <thead>
-              <tr>
-                <th>Amount</th>
-                <th>Interval</th>
-                <th>On-chain id</th>
-                <th>Active</th>
-              </tr>
-            </thead>
-            <tbody>
-              {plans.map((plan) => (
-                <tr key={plan.id}>
-                  <td>{formatAmount(plan.amount)}</td>
-                  <td>{Math.round(plan.intervalSecs / 86_400)} days</td>
-                  <td className="wp-mono">{plan.planIdOnChain ?? "pending indexer"}</td>
-                  <td>
-                    <Badge tone={plan.active ? "success" : "danger"}>
-                      {plan.active ? "ACTIVE" : "INACTIVE"}
-                    </Badge>
-                  </td>
+          <div className="wp-table-wrap" role="region" aria-label="Subscription plans table" tabIndex={0}>
+            <table className="wp-table">
+              <thead>
+                <tr>
+                  <th>Amount</th>
+                  <th>Interval</th>
+                  <th>On-chain id</th>
+                  <th>Active</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {plans.map((plan) => (
+                  <tr key={plan.id}>
+                    <td>{formatAmount(plan.amount)}</td>
+                    <td>{Math.round(plan.intervalSecs / 86_400)} days</td>
+                    <td className="wp-mono">{plan.planIdOnChain ?? "pending indexer"}</td>
+                    <td>
+                      <Badge tone={plan.active ? "success" : "danger"}>
+                        {plan.active ? "ACTIVE" : "INACTIVE"}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
 
@@ -1280,28 +1294,30 @@ function Subscriptions({
         {subscriptions.length === 0 ? (
           <EmptyState title="No subscribers yet" />
         ) : (
-          <table className="wp-table">
-            <thead>
-              <tr>
-                <th>Subscriber</th>
-                <th>Prepaid</th>
-                <th>Next due</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {subscriptions.map((subscription) => (
-                <tr key={subscription.id}>
-                  <td className="wp-mono">{subscription.subscriber.slice(0, 10)}…</td>
-                  <td>{formatAmount(subscription.prepaid)}</td>
-                  <td>{new Date(subscription.nextDueAt).toLocaleDateString()}</td>
-                  <td>
-                    <Badge tone={statusTone(subscription.status)}>{subscription.status}</Badge>
-                  </td>
+          <div className="wp-table-wrap" role="region" aria-label="Subscriptions table" tabIndex={0}>
+            <table className="wp-table">
+              <thead>
+                <tr>
+                  <th>Subscriber</th>
+                  <th>Prepaid</th>
+                  <th>Next due</th>
+                  <th>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {subscriptions.map((subscription) => (
+                  <tr key={subscription.id}>
+                    <td className="wp-mono">{subscription.subscriber.slice(0, 10)}…</td>
+                    <td>{formatAmount(subscription.prepaid)}</td>
+                    <td>{new Date(subscription.nextDueAt).toLocaleDateString()}</td>
+                    <td>
+                      <Badge tone={statusTone(subscription.status)}>{subscription.status}</Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </div>
@@ -1427,38 +1443,40 @@ function Developers({
           {endpoints.length === 0 ? (
             <EmptyState title="No webhook endpoints" />
           ) : (
-            <table className="wp-table">
-              <thead>
-                <tr>
-                  <th>URL</th>
-                  <th>Events</th>
-                  <th>Active</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {endpoints.map((endpoint) => (
-                  <tr key={endpoint.id}>
-                    <td className="wp-mono">{endpoint.url}</td>
-                    <td>{endpoint.events.join(", ")}</td>
-                    <td>
-                      <Badge tone={endpoint.active ? "success" : "danger"}>
-                        {endpoint.active ? "ACTIVE" : "DISABLED"}
-                      </Badge>
-                    </td>
-                    <td>
-                      <Button
-                        small
-                        variant="secondary"
-                        onClick={() => void removeEndpoint(endpoint.id)}
-                      >
-                        Delete
-                      </Button>
-                    </td>
+            <div className="wp-table-wrap" role="region" aria-label="Webhook endpoints table" tabIndex={0}>
+              <table className="wp-table">
+                <thead>
+                  <tr>
+                    <th>URL</th>
+                    <th>Events</th>
+                    <th>Active</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {endpoints.map((endpoint) => (
+                    <tr key={endpoint.id}>
+                      <td className="wp-mono">{endpoint.url}</td>
+                      <td>{endpoint.events.join(", ")}</td>
+                      <td>
+                        <Badge tone={endpoint.active ? "success" : "danger"}>
+                          {endpoint.active ? "ACTIVE" : "DISABLED"}
+                        </Badge>
+                      </td>
+                      <td>
+                        <Button
+                          small
+                          variant="secondary"
+                          onClick={() => void removeEndpoint(endpoint.id)}
+                        >
+                          Delete
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </Card>
@@ -1482,30 +1500,32 @@ function Developers({
           {keys.length === 0 ? (
             <EmptyState title="No active API keys" />
           ) : (
-            <table className="wp-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Prefix</th>
-                  <th>Last used</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {keys.map((key) => (
-                  <tr key={key.id}>
-                    <td>{key.name}</td>
-                    <td className="wp-mono">{key.prefix}…</td>
-                    <td>{key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : "never"}</td>
-                    <td>
-                      <Button small variant="secondary" onClick={() => void revokeKey(key.id)}>
-                        Revoke
-                      </Button>
-                    </td>
+            <div className="wp-table-wrap" role="region" aria-label="API keys table" tabIndex={0}>
+              <table className="wp-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Prefix</th>
+                    <th>Last used</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {keys.map((key) => (
+                    <tr key={key.id}>
+                      <td>{key.name}</td>
+                      <td className="wp-mono">{key.prefix}…</td>
+                      <td>{key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : "never"}</td>
+                      <td>
+                        <Button small variant="secondary" onClick={() => void revokeKey(key.id)}>
+                          Revoke
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </Card>

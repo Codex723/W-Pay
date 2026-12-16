@@ -123,6 +123,9 @@ checks the exact browser origin on state-changing requests.
 The Next.js production builds also set a Content-Security-Policy whose
 `connect-src` includes the `NEXT_PUBLIC_API_URL` origin. Setting the variable at
 build time is therefore required for API calls as well as for the UI.
+`upgrade-insecure-requests` is only emitted when the request is HTTPS (detected
+from `x-forwarded-proto` or the request URL); local HTTP production previews
+must not send it because WebKit upgrades their relative assets to HTTPS.
 
 ## Secrets management
 

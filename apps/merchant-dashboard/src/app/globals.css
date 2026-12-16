@@ -15,12 +15,17 @@
   flex-wrap: wrap;
 }
 .dash-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   padding: 8px 14px;
   border-radius: 999px;
   border: 1px solid var(--wp-border);
   background: transparent;
   color: var(--wp-muted);
   cursor: pointer;
+  touch-action: manipulation;
   font-size: 14px;
 }
 .dash-tab[data-active="true"] {
@@ -29,6 +34,16 @@
   border-color: var(--wp-primary);
 }
 .dash-login {
-  max-width: 420px;
+  width: 100%;
+  max-width: 452px;
   margin: 80px auto;
+  padding: 0 16px;
+}
+@media (max-width: 640px) {
+  .dash-shell {
+    padding: 16px;
+  }
+  .dash-login {
+    margin: 40px auto;
+  }
 }

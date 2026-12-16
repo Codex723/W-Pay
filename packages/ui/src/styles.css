@@ -72,6 +72,8 @@ a:hover {
   border: 1px solid var(--wp-border);
   border-radius: var(--wp-radius);
   padding: 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .wp-card-title {
@@ -102,6 +104,7 @@ a:hover {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-height: 44px;
   padding: 10px 16px;
   border-radius: var(--wp-radius-sm);
   border: 1px solid transparent;
@@ -109,7 +112,9 @@ a:hover {
   color: #fff;
   font-weight: 600;
   font-size: 14px;
+  line-height: 1.2;
   cursor: pointer;
+  touch-action: manipulation;
   transition: background 120ms ease, opacity 120ms ease;
 }
 .wp-btn:hover:not(:disabled) {
@@ -139,6 +144,7 @@ a:hover {
 .wp-select,
 .wp-textarea {
   width: 100%;
+  min-height: 44px;
   padding: 10px 12px;
   border-radius: var(--wp-radius-sm);
   border: 1px solid var(--wp-border);
@@ -146,6 +152,13 @@ a:hover {
   color: var(--wp-text);
   font-family: inherit;
   font-size: 14px;
+}
+
+.wp-row > .wp-input,
+.wp-row > .wp-select {
+  flex: 1 1 160px;
+  width: auto;
+  min-width: 0;
 }
 .wp-input:focus,
 .wp-select:focus,
@@ -204,6 +217,7 @@ a:hover {
   border: 1px solid var(--wp-border);
   background: var(--wp-surface-2);
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .wp-alert-error {
   border-color: rgba(226, 86, 106, 0.5);
@@ -214,6 +228,20 @@ a:hover {
   background: rgba(47, 191, 131, 0.12);
 }
 
+.wp-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.wp-table-wrap:focus-visible {
+  outline: 2px solid rgba(91, 140, 255, 0.65);
+  outline-offset: 2px;
+}
+.wp-table-wrap > .wp-table {
+  min-width: 520px;
+}
 .wp-table {
   width: 100%;
   border-collapse: collapse;
@@ -271,6 +299,7 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap;
 }
 .wp-brand {
   display: inline-flex;
@@ -303,7 +332,26 @@ a:hover {
   .wp-container {
     padding: 16px;
   }
+  .wp-nav-inner {
+    padding: 12px 16px;
+  }
   .wp-amount {
     font-size: 22px;
+  }
+  .wp-input,
+  .wp-select,
+  .wp-textarea {
+    /* 16px prevents iOS Safari from zooming focused form controls. */
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wp-btn {
+    transition: none;
+  }
+  .wp-spinner {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
   }
 }
