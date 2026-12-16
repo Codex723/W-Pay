@@ -77,6 +77,50 @@ Events are emitted after state changes and are the indexer's only input. Topics
 use `symbol_short!` (≤ 9 characters, e.g. `payment`, `refund`, `unpause`). Data
 payloads contain ids, amounts, status discriminants and addresses — no secrets.
 
+### Event schema ownership
+
+The emitting contract is the source of truth for the event's topic order and
+payload layout; the indexer (`apps/indexer/src/decode.ts`) owns the projection
+semantics. Both sides are checked against contract-generated golden fixtures in
+`apps/indexer/fixtures/contract-events.json`, produced by the
+`packages/contracts/event-fixtures` crate.
+
+The fixture generator deploys and invokes the real contracts on the Soroban test
+host, then serializes each emitted event's topics and value as base64 XDR — the
+same representation RPC returns. It covers every event emitted by the seven
+indexed contracts (`paymentRouter`, `refundManager`, `escrowManager`,
+`invoiceManager`, `subscriptionManager`, `settlementManager`,
+`merchantRegistry`) plus a small `ShapeEmitter` corpus that exercises scalar,
+map, tuple, bytes, i128, symbol and optional payload encodings. The generated
+file is deterministic: accounts/contract IDs come from fixed addresses and
+fixtures are compared byte-for-byte in `cargo test` and CI.
+
+Known scalar payloads: `refundManager.reject` and `merchantRegistry.settle`
+publish an `Address` directly rather than a tuple; the decoder accepts both
+scalar and first-tuple-element payloads for these fields. Most other events use
+a tuple payload and emit the id as the second topic. Unknown/extra topics and
+malformed values are decoded without throwing; unrecognized events remain
+`kind=unknown` or produce `null` projections and are dead-lettered by the
+indexer.
+
+### Changing an event schema
+
+1. Change the emit and contract tests together.
+2. Update `apps/indexer/src/decode.ts` and `decode.fixtures.test.ts`.
+3. Regenerate and check fixtures:
+   ```bash
+   pnpm contracts:fixtures
+   pnpm contracts:fixtures:check
+   ```
+4. Run `pnpm contracts:test` and `pnpm --filter @wpay/indexer test`.
+
+Never edit `apps/indexer/fixtures/contract-events.json` by hand. If the Rust
+generator or contracts change event layout, CI fails on the fixture snapshot or
+the fixture-consuming decoder tests. See
+[docs/INDEXER.md](INDEXER.md#event-fixtures-and-drift-checks) for the decoder
+side and [CONTRIBUTING.md](../CONTRIBUTING.md#event-schema-changes) for the
+workflow.
+
 ## Testing
 
 - `cargo test` runs 142 tests across 18 binaries (140 behaviour + 2 resource benchmarks), including nested-auth refund

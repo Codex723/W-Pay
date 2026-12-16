@@ -31,6 +31,8 @@ jobs:
         run: cargo clippy --all-targets --manifest-path packages/contracts/Cargo.toml -- -D warnings
       - name: Unit and integration tests
         run: cargo test --manifest-path packages/contracts/Cargo.toml
+      - name: Contract event fixture drift check
+        run: cargo run --quiet --manifest-path packages/contracts/Cargo.toml -p wpay-event-fixtures --bin export-event-fixtures -- --check
       - name: Soroban resource benchmarks
         run: cargo test --manifest-path packages/contracts/Cargo.toml resource_usage -- --nocapture
       - name: Build WASM artifacts

@@ -2038,6 +2038,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "wpay-event-fixtures"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "soroban-sdk",
+ "stellar-xdr",
+ "wpay-common",
+ "wpay-escrow-manager",
+ "wpay-fee-manager",
+ "wpay-invoice-manager",
+ "wpay-merchant-registry",
+ "wpay-payment-router",
+ "wpay-refund-manager",
+ "wpay-settlement-manager",
+ "wpay-subscription-manager",
+]
+
+[[package]]
 name = "wpay-fee-manager"
 version = "0.1.0"
 dependencies = [

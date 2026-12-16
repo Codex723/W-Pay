@@ -9,6 +9,7 @@ pnpm typecheck
 pnpm test
 pnpm lint
 pnpm contracts:test
+pnpm contracts:fixtures:check
 pnpm contracts:build
 cargo fmt --all --manifest-path packages/contracts/Cargo.toml -- --check
 ```
@@ -46,6 +47,36 @@ Contract changes are high risk. Include:
 2. the storage/migration impact (Soroban storage is not automatically migrated);
 3. the event changes and indexer impact;
 4. an upgrade plan (wasm hash, delay, rollback).
+
+### Event schema changes
+
+Contract events are the indexer's input, so schema ownership is shared between
+the contract that emits the event and `apps/indexer/src/decode.ts`. The source
+of truth is the `env.events().publish(...)` call in each contract's
+`src/lib.rs`. Golden fixtures are generated from the real contracts by
+`packages/contracts/event-fixtures` and checked in at
+`apps/indexer/fixtures/contract-events.json`.
+
+When changing an event topic or payload:
+
+1. Update the contract emit and its contract tests.
+2. Update `apps/indexer/src/decode.ts` (topics, payload layout, projection
+   fields) and the contract-name dispatch.
+3. Regenerate the fixtures:
+   ```bash
+   pnpm contracts:fixtures
+   ```
+4. Update `apps/indexer/src/decode.fixtures.test.ts` expectations for the
+   changed event; add a fixture/generator case for any new event type or
+   payload shape.
+5. Run `pnpm contracts:test`, `pnpm contracts:fixtures:check` and
+   `pnpm --filter @wpay/indexer test`.
+
+CI runs the fixture check in the contracts job and the fixture-consuming
+decoder tests in the JavaScript job. Contract-side topic/data drift fails the
+fixture check; a regenerated fixture with a stale decoder fails the decoder
+tests. See [docs/CONTRACTS.md](docs/CONTRACTS.md#events) and
+[docs/INDEXER.md](docs/INDEXER.md#event-fixtures-and-drift-checks).
 
 ## Where to start
 

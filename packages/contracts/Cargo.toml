@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["common", "contracts/*", "integration-tests"]
+members = ["common", "contracts/*", "integration-tests", "event-fixtures"]
 
 [workspace.package]
 version = "0.1.0"

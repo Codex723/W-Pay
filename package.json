@@ -17,6 +17,8 @@
     "contracts:build": "bash scripts/build-contracts.sh",
     "contracts:test": "cargo test --manifest-path packages/contracts/Cargo.toml",
     "contracts:fmt": "cargo fmt --manifest-path packages/contracts/Cargo.toml",
+    "contracts:fixtures": "cargo run --manifest-path packages/contracts/Cargo.toml -p wpay-event-fixtures --bin export-event-fixtures -- --output apps/indexer/fixtures/contract-events.json",
+    "contracts:fixtures:check": "cargo run --manifest-path packages/contracts/Cargo.toml -p wpay-event-fixtures --bin export-event-fixtures -- --check",
     "db:generate": "pnpm --filter @wpay/database generate",
     "db:migrate": "pnpm --filter @wpay/database migrate",
     "db:seed": "pnpm --filter @wpay/database seed",
