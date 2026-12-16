@@ -1,0 +1,220 @@
+# Database migrations
+
+This is the single source of truth for the Prisma migration set and the
+post-migration verification checklist. Operational docs (`INSTALL.md`,
+`DEPLOYMENT.md`, `VERCEL.md`, `API.md`) link here instead of restating counts.
+
+## Repository state
+
+The repository contains **9 migrations** in
+`packages/database/prisma/migrations/`:
+
+| Migration | Purpose |
+| --- | --- |
+| `0001_init` | Base schema (users, merchants, payments, invoices, escrows, refunds, subscriptions, settlement windows, webhooks, audit logs, indexer events/checkpoints) |
+| `0002_blockchain_links` | Contract ids, transaction hashes and unique links on payments/invoices/refunds/escrows/subscriptions |
+| `0003_event_index_text` | Store opaque Soroban event paging tokens as text |
+| `0004_indexer_failures` | Durable indexer dead-letter table |
+| `0005_settlement_batches` | Durable settlement entries and unique token/period window key |
+| `0006_refresh_tokens` | Hashed refresh-token families with rotation/revocation |
+| `0007_indexer_cursor` | Persist the Soroban RPC paging cursor on checkpoints |
+| `0008_settlement_automation` | Automatic settlement claim columns on `Payment`, retry/backoff and idempotency (`batchKey`) columns on `SettlementWindow`, `paymentCount`/`updatedAt` on `SettlementEntry`, supporting indexes and the `Payment.settlementWindowId` foreign key |
+| `0009_payment_links` | `PaymentLink` table with unique `slug`, merchant foreign key, and nullable `Invoice.paymentLinkId` foreign key/index |
+
+`0008_settlement_automation` and `0009_payment_links` are additive: they add
+nullable columns, columns with defaults, tables, indexes and foreign keys; they
+do not drop or rename existing data.
+
+## Hosted rollout status
+
+The hosted Neon database was last migrated at **7 migrations**
+(`0001`–`0007`). Migrations `0008_settlement_automation` and
+`0009_payment_links` are **pending** on hosted until the owner runs
+`pnpm db:migrate` against the unpooled Neon connection string and redeploys the
+Vercel API. The hosted API currently predates the settlement-automation,
+payment-link and asset-registry routes; `GET /v1/assets` and
+`GET /v1/admin/settlements/automation` returned `404` on 2026-12-04 (see
+[DEPLOYMENT_VERIFICATION.md](DEPLOYMENT_VERIFICATION.md)).
+
+Historical dated reports (for example `docs/AUDIT.md`,
+`docs/FINAL-ENGINEERING-REPORT.md`, `docs/TESTNET_VERIFICATION.md` and the
+2026-11-23 drill notes in `DEPLOYMENT.md`) describe state as of their date and
+are not current migration counts.
+
+## Applying migrations
+
+Always take a backup/snapshot first. On a fresh checkout:
+
+```bash
+pnpm db:generate
+pnpm db:migrate          # prisma migrate deploy: applies all 9 migrations
+```
+
+To migrate a hosted database (owner credentials required; never commit them):
+
+```bash
+DATABASE_URL='postgresql://<owner>@<neon-host>/<db>?sslmode=require' pnpm db:migrate
+```
+
+## Post-migration verification checklist
+
+Run every step after `prisma migrate deploy` and before exposing traffic or
+calling smoke tests. Replace `$DATABASE_URL` and `$API` (for example
+`https://wpay-api-six.vercel.app`) with the target environment.
+
+### 1. Confirm `prisma migrate deploy` applied all 9 migrations
+
+```bash
+pnpm --filter @wpay/database exec prisma migrate status
+```
+
+Expected: `Database schema is up to date!` and all 9 migrations listed as
+applied (no pending migrations).
+
+For a direct database check (works against Neon or local PostgreSQL):
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+SELECT count(*) AS applied_migrations
+FROM "_prisma_migrations"
+WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;
+-- expected: 9
+
+SELECT migration_name, finished_at
+FROM "_prisma_migrations"
+WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
+ORDER BY migration_name;
+-- expected: 0001_init through 0009_payment_links
+SQL
+```
+
+### 2. Verify `0008_settlement_automation` tables, columns, indexes and FK
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+SELECT table_name, column_name, data_type, is_nullable, column_default
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND (
+    (table_name = 'Payment' AND column_name IN ('settlementWindowId', 'settlementAmount'))
+    OR (table_name = 'SettlementEntry' AND column_name IN ('paymentCount', 'updatedAt'))
+    OR (table_name = 'SettlementWindow' AND column_name IN (
+      'alertedAt', 'attempts', 'auto', 'batchKey', 'lastAttemptAt',
+      'lastError', 'nextAttemptAt', 'updatedAt'
+    ))
+  )
+ORDER BY table_name, column_name;
+-- expected: 12 rows; auto=false, attempts=0, paymentCount=0, updatedAt default CURRENT_TIMESTAMP
+
+SELECT indexname
+FROM pg_indexes
+WHERE schemaname = 'public'
+  AND indexname IN (
+    'Payment_merchantId_settlementWindowId_idx',
+    'Payment_status_settlementWindowId_idx',
+    'SettlementWindow_batchKey_key',
+    'SettlementWindow_auto_status_nextAttemptAt_idx'
+  )
+ORDER BY indexname;
+-- expected: 4 rows (SettlementWindow_batchKey_key is unique)
+
+SELECT conname
+FROM pg_constraint
+WHERE conname = 'Payment_settlementWindowId_fkey';
+-- expected: 1 row (ON DELETE SET NULL)
+SQL
+```
+
+### 3. Verify `0009_payment_links` tables, columns, indexes and FK
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+SELECT to_regclass('public."PaymentLink"') AS payment_link_table;
+-- expected: PaymentLink
+
+SELECT column_name, data_type, is_nullable
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'PaymentLink'
+ORDER BY ordinal_position;
+-- expected: 14 columns (id, merchantId, slug, token, amount, memo, description,
+-- active, expiresAt, maxUses, uses, createdById, createdAt, updatedAt)
+
+SELECT column_name, is_nullable
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'Invoice' AND column_name = 'paymentLinkId';
+-- expected: 1 row, nullable YES
+
+SELECT indexname
+FROM pg_indexes
+WHERE schemaname = 'public'
+  AND indexname IN ('PaymentLink_slug_key', 'PaymentLink_merchantId_createdAt_idx', 'Invoice_paymentLinkId_idx')
+ORDER BY indexname;
+-- expected: 3 rows (PaymentLink_slug_key is unique)
+
+SELECT conname
+FROM pg_constraint
+WHERE conname IN ('PaymentLink_merchantId_fkey', 'Invoice_paymentLinkId_fkey')
+ORDER BY conname;
+-- expected: 2 rows
+SQL
+```
+
+If `psql` is not installed, run the same statements with
+`pnpm --filter @wpay/database exec prisma db execute --file <file.sql>` or keep
+the local `db-restore-drill.sh` comparison for migration-name equality.
+
+### 4. Smoke-check the runtime before the full payment test
+
+Set `API` to the deployed origin and `ADMIN_JWT` to an ADMIN/OPERATOR token
+(never paste secrets into tickets or logs):
+
+```bash
+API=https://wpay-api-six.vercel.app
+
+# Core health and contract configuration
+curl -sS "$API/v1/health" | jq '{status, database, soroban}'
+curl -sS -o /dev/null -w '%{http_code}\n' "$API/v1/health/ready"       # expected 200
+
+# Routes introduced after the 7-migration hosted build must not 404
+curl -sS -o /dev/null -w '%{http_code}\n' "$API/v1/assets"             # expected 200
+curl -sS -H "Authorization: Bearer $ADMIN_JWT" \
+  -o /dev/null -w '%{http_code}\n' "$API/v1/admin/settlements/automation"  # expected 200
+curl -sS -o /dev/null -w '%{http_code}\n' "$API/v1/health/metrics"    # expected 200
+# Metrics include settlement automation series and API-side indexer freshness
+```
+
+Payment-link and public-invoice endpoints exercise `0009_payment_links`
+end to end. Create a link with a merchant session (`$MERCHANT_JWT`), then read
+it publicly, redeem it into a fresh invoice, and look up that invoice:
+
+```bash
+LINK=$(curl -sS -X POST "$API/v1/payment-links" \
+  -H "Authorization: Bearer $MERCHANT_JWT" -H "Content-Type: application/json" \
+  -d '{"token":"native","amount":"1000000","memo":"migration smoke","slug":"migration-smoke"}')
+SLUG=$(echo "$LINK" | jq -r '.slug')
+curl -sS -o /dev/null -w '%{http_code}\n' "$API/v1/payment-links/public/$SLUG"  # expected 200
+INVOICE=$(curl -sS -X POST "$API/v1/payment-links/public/$SLUG/redeem")
+NUMBER=$(echo "$INVOICE" | jq -r '.number')
+curl -sS -o /dev/null -w '%{http_code}\n' "$API/v1/invoices/public/$NUMBER"     # expected 200
+# Optional: deactivate/delete test data through the merchant API when done.
+```
+
+Also confirm the hosted `GET /v1/admin/settlements/automation` route and
+`/v1/health/metrics` return `200` (not `404`) as recorded in
+[DEPLOYMENT_VERIFICATION.md](DEPLOYMENT_VERIFICATION.md). Once all checks pass,
+record the deployment date and evidence in `DEPLOYMENTS.md` and update the
+hosted row from 7 applied migrations to 9.
+
+## Adding a new migration
+
+1. Add the migration under `packages/database/prisma/migrations/NNNN_name/`.
+   Keep changes additive where possible and include defaults for new non-null
+   columns on populated tables.
+2. Update `packages/database/prisma/schema.prisma` to match.
+3. Run `pnpm --filter @wpay/database exec prisma validate` and the migration
+   drift/regression suite in `docs/TESTING.md` (`@wpay/database`).
+4. Update this file's migration table, counts in `docs/INSTALL.md`,
+   `docs/DEPLOYMENT.md`, `docs/VERCEL.md`, `docs/API.md` and `DEPLOYMENTS.md`,
+   and extend the verification SQL/checklist for the new tables/columns.
+5. `pnpm test:scripts` runs the docs cross-check that operational docs mention
+   the latest migration and do not keep stale counts.
