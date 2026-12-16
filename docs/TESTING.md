@@ -108,6 +108,62 @@ Chromium build). The CI `browser` job runs the same suite. These tests exercise
 the UI and wallet adapter contract; they do not load the real Freighter
 extension or submit to Testnet.
 
+### Full-stack browser E2E
+
+The mocked specs above stay fast and unchanged. A separate deterministic suite
+exercises the real local stack end to end:
+
+```bash
+# Postgres and Redis must be reachable with the default URLs
+# postgresql://wpay:wpay@localhost:5432/wpay and redis://localhost:6379.
+pnpm install
+pnpm db:generate
+pnpm --filter @wpay/database migrate
+pnpm exec playwright install --with-deps chromium
+pnpm test:browser:fullstack
+```
+
+`playwright.fullstack.config.ts` starts five local processes with no external
+network access or Testnet funds:
+
+- **stub RPC** (`tests/fullstack/stub-rpc.cjs`) on `127.0.0.1:4200`: implements
+  the Soroban JSON-RPC methods used by the API (accounts, simulation,
+  submission, transaction status, ledger headers and contract events) and
+  synthesises a `payment` event only for a signed `create_payment` invocation
+  targeting the deterministic payment router ID.
+- **API** on `localhost:4100`: built from `apps/api` and pointed at the stub,
+  with migrations already applied, `NODE_ENV=test`, Redis rate limiting enabled
+  with a high test quota, and the webhook worker disabled.
+- **web** (`3100`), **merchant dashboard** (`3101`) and **admin dashboard**
+  (`3102`): Next dev servers built from the workspace packages once by
+  `tests/fullstack/prepare.mjs`.
+
+Each test installs a mocked `window.freighter` whose `signTransaction` signs
+real XDR envelopes with a deterministic test keypair and whose `signMessage`
+signs wallet challenges. Six single-worker tests cover:
+
+1. Wallet sign-in and merchant onboarding (`PENDING`, no registry id) with
+   persisted user, merchant and audit assertions.
+2. Email login for a seeded active merchant, invoice creation and payment link
+   creation through the dashboard, with Prisma and audit assertions.
+3. Public checkout invoice lookup, fee breakdown, QR code, wallet connect,
+   sign/submit/confirm against the stub RPC and profile receipt, asserting the
+   settled payment row, paid invoice, audit entry and public invoice API.
+4. Public payment link preview and redemption into a new linked invoice,
+   including the incremented redemption count.
+5. Operator login, health/indexer views, approving a pending merchant and
+   resolving an indexer failure, with API and audit assertions.
+6. Validation and authorization errors: unknown invoice, paused link,
+   non-operator API 403 and admin denial, and rejected merchant sign-in.
+
+Test data is cleaned before and after every test (including audit rows,
+wallet nonces and indexer fixtures) and the Prisma client is closed in
+`afterAll`. Traces on failure go to `test-results/`; service logs go to
+`.logs/`. CI runs the same suite in the bounded `browser-fullstack` job
+(25-minute job timeout, 18-minute test step) and uploads traces and logs on
+failure. Local run measured 2026-12-16: **6 passed (1.4 min)** with Playwright
+1.65 and Chromium.
+
 ## Soroban resource measurements
 
 Local metering uses the test host's cost estimate, so the numbers are
@@ -200,21 +256,187 @@ This is Testnet only. It is not a mainnet test and does not constitute an audit.
 The payment was signed by generated keypairs through the SDK, not by the real
 Freighter extension.
 
-## Load test
+## Load and performance tests
+
+The load suite is self-contained: it uses the local stub Soroban RPC, a local
+webhook sink and seeded fixtures. It never needs production secrets, Testnet
+funds or an external network. The harness covers:
+
+| Area | File | What it exercises |
+| --- | --- | --- |
+| Public reads | `loadtest/wpay.k6.js` (`reads`) | `/v1/health`, public invoice lookup by number, public payment-link lookup by slug |
+| Authenticated reads | `loadtest/wpay.k6.js` (`merchant_reads`) | Merchant invoice list, payment list, analytics overview |
+| Writes | `loadtest/wpay.k6.js` (`writes`) | Create invoice and payment link with unique idempotency keys |
+| Payment-intent concurrency | `loadtest/wpay.k6.js` (`payment_intents`) | Concurrent create/pay/cancel flows across seeded invoices, including conflict responses |
+| Login bursts | `loadtest/wpay.k6.js` (`logins`) | Login requests through bcrypt, isolated in its own scenario |
+| Submit/confirm | `loadtest/wpay.k6.js` (`submit_confirm`) | Stub-RPC transaction build/submit and public invoice confirm |
+| Webhook delivery drain | `loadtest/wpay.k6.js` (`webhook_confirm`, `webhook_drain`) | Payment confirm enqueues `payment.settled`; polls deliveries and sink until all signed deliveries arrive and none are pending |
+| Rate limiting | `loadtest/rate-limit.k6.js` | Dedicated low-quota API instance: allows the quota, returns 429 `RATE_LIMITED` with a valid `Retry-After` and `code`/`message`, leaves another client unaffected, and recovers in the next window |
+| Settlement prepare/execute | `loadtest/settlement-bench.cjs` | Batch create, link, prepare intents and execute-intent against the stub RPC with deterministic payees, asserting errors, p95 budgets and minimum throughput |
+
+### Local start and run commands
+
+Start Postgres and Redis, generate/migrate Prisma, build the API, then run the
+local helpers. All values below are loopback/test-only.
 
 ```bash
-# API running with a high RATE_LIMIT_PER_MINUTE
-NODE_PATH=apps/api/node_modules node loadtest/seed.cjs > /tmp/k6.env
-k6 run -e BASE_URL=http://127.0.0.1:4000 \
-  -e EMAIL=... -e PASSWORD=... -e INVOICE=... loadtest/wpay.k6.js
+export DATABASE_URL="postgresql://wpay:wpay@localhost:5432/wpay?schema=public"
+export JWT_SECRET="test-secret-that-is-long-enough-for-validation"
+export NODE_PATH=apps/api/node_modules
+pnpm db:generate
+pnpm --filter @wpay/database migrate
+pnpm --filter @wpay/api... build
+mkdir -p /tmp/wpay-loadtest
+
+node loadtest/stub-rpc.cjs > /tmp/wpay-loadtest/stub.log 2>&1 &
+node loadtest/webhook-sink.cjs > /tmp/wpay-loadtest/sink.log 2>&1 &
+
+export STELLAR_NETWORK=testnet
+export STELLAR_RPC_URL=http://127.0.0.1:4200
+export CONTRACT_PAYMENT_ROUTER_ID=CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526
+export CONTRACT_MERCHANT_REGISTRY_ID=CABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAFNSZ
+export CONTRACT_SETTLEMENT_MANAGER_ID=CATDFOPDMINMEINZ5KKYYMFPPC5LUEWF7VZGOG6L2A47E7LK4FOCR24T
+export REDIS_URL=redis://127.0.0.1:6379
+export WEBHOOK_ALLOW_PRIVATE_TARGETS=1
+export LOGIN_MAX_ATTEMPTS=1000
+export RATE_LIMIT_PER_MINUTE=100000
+export API_PORT=4000
+node apps/api/dist/main.js > /tmp/wpay-loadtest/api.log 2>&1 &
+
+API_PORT=4001 RATE_LIMIT_PER_MINUTE=4 RATE_LIMIT_WINDOW_MS=4000 \
+  TRUST_PROXY=1 WEBHOOK_WORKER=off \
+  node apps/api/dist/main.js > /tmp/wpay-loadtest/api-rate.log 2>&1 &
+
+for url in http://127.0.0.1:4200/health http://127.0.0.1:4300/health \
+  http://127.0.0.1:4000/v1/health http://127.0.0.1:4001/v1/health; do
+  curl -sf "$url" >/dev/null
+done
 ```
 
-`loadtest/wpay.k6.js` runs read traffic (health + public invoice lookup) and a
-separate 1 login/second scenario, so bcrypt CPU use does not distort read
-latency. Thresholds: failed requests <1%, health p95 <500 ms, invoice lookup
-p95 <600 ms, login p95 <2.5 s, checks >99%. The `loadtest` job in
-`.github/workflows/ci.yml` seeds data against a service Postgres and fails the
-build on threshold breach.
+Seed fixtures and capture the generated connection data:
+
+```bash
+node loadtest/seed.cjs > /tmp/wpay-loadtest/seed.env
+set -a
+. /tmp/wpay-loadtest/seed.env
+set +a
+```
+
+`seed.cjs` resets the stub RPC and webhook sink, creates two users (merchant and
+admin), one active merchant with a registry ID, an invoice, a payment link,
+40 intent invoices and a webhook endpoint; it prints `K6_*` variables. The
+endpoint is inserted directly because the API intentionally rejects private
+webhook URLs even when delivery to them is enabled for this local test. The
+merchant and webhook endpoint are identified by the `K6_RUN` prefix, and
+`cleanup.cjs` removes every seeded and scenario-created row for that run
+(audit logs, refunds, deliveries, endpoints, invoices, payments, links,
+settlement entries/windows, tokens, notifications, API keys and idempotency
+keys).
+
+Run the smoke profile (about 35 seconds), rate-limit contract and settlement
+benchmark:
+
+```bash
+k6 run --out json=/tmp/wpay-loadtest/k6-results.json \
+  -e SUMMARY_OUT=/tmp/wpay-loadtest/k6-summary.json \
+  loadtest/wpay.k6.js
+
+k6 run -e BASE_URL=http://127.0.0.1:4001 \
+  -e RATE_LIMIT_REQUESTS=4 -e RATE_LIMIT_WINDOW_MS=4000 \
+  -e SUMMARY_OUT=/tmp/wpay-loadtest/rate-limit-summary.json \
+  loadtest/rate-limit.k6.js
+
+node loadtest/settlement-bench.cjs
+
+export K6_RUN
+node loadtest/cleanup.cjs
+```
+
+The k6 scripts accept explicit `-e` values or the seeded `K6_*` environment.
+The benchmark reads `K6_API_URL`, `K6_TOKEN` and `K6_ADMIN_TOKEN` (or logs in
+with `K6_ADMIN_EMAIL`/`K6_ADMIN_PASSWORD`) and writes its JSON report to
+`BENCH_OUTPUT` (default `/tmp/wpay-settlement-bench.json`). It flips the
+fixture settlement window to `CLOSED` directly through Prisma before calling
+`execute-intent`, because no public API transition exists for that test step,
+and removes its windows, entries and audit rows in `finally` unless
+`BENCH_CLEANUP=0`.
+
+### Scenarios and thresholds
+
+Global thresholds are `http_req_failed < 0.01`, `checks > 0.99`,
+`login_failures < 0.01`, `flow_failures < 0.01`, and `webhook_drained == 1`.
+The p95 budgets below are tied to service-level objectives: interactive reads
+stay under 1 second, analytics under 1.2 seconds, writes under 1.5 seconds,
+payment-intent flows under 2 seconds, login under 3 seconds, and submit/confirm
+calls under 2–3 seconds. They include headroom for a shared 2-vCPU CI runner so
+small runner noise does not flake, while a real regression still fails the job.
+
+| k6 request name | p95 budget (ms) |
+| --- | --- |
+| `health`, `invoice_lookup`, `link_lookup`, `merchant_list`, `invoice_list`, `payment_list` | 1000 |
+| `analytics_overview` | 1200 |
+| `create_invoice`, `create_link` | 1500 |
+| `payment_intent` | 2000 |
+| `login` | 3000 |
+| `stub_prepare` | 1000 |
+| `tx_submit`, `payment_create` | 2000 |
+| `invoice_confirm`, `payment_confirm` | 3000 |
+| `webhook_drained` | rate must equal 1 |
+
+Profiles are selected with `PROFILE=smoke|soak|stress` (default `smoke`):
+
+- **smoke** — bounded CI gate: 35 seconds, 10 read VUs and 5 merchant-read
+  VUs, 1 write/s, 30 concurrent intents, login bursts peaking at 3/s, 12
+  submit/confirm iterations, 8 webhook payments and a 45-second drain poll.
+- **soak** — sustained load for staging: `SOAK_DURATION` (default `10m`) with
+  30-second ramps, 20 read and 10 merchant VUs, 2 writes/s, 5 intents/s, login
+  bursts peaking at 3/s, and continuous submit/webhook traffic. Run locally
+  with `PROFILE=soak SOAK_DURATION=10m k6 run loadtest/wpay.k6.js`, or
+  manually via the `Load soak` workflow
+  (`.github/workflows/loadtest-soak.yml`, `workflow_dispatch` with `profile`
+  and optional `duration`).
+- **stress** — higher arrival rates for `STRESS_DURATION` (default `2m`) to
+  find limits, available from the same profile switch and workflow.
+
+`.github/workflows/ci.yml` runs only the bounded smoke profile, the isolated
+rate-limit scenario (4-second limit window in a second API process on port
+4001) and the settlement benchmark; it uploads the k6 JSON output, summaries,
+benchmark report and logs as artifacts. Soak and stress are intentionally
+manual.
+
+### Latest local baseline
+
+Recorded on 2026-12-16 from commit
+`a974a4f0ea966d33e75095a131ecf35dbcd049a9` on Linux x64 (2 vCPU, 7.8 GiB),
+Node v24.22.2, pnpm 12.16.1, PostgreSQL 16.16, Redis 7.4.12 and k6 v2.4.0,
+with the stub RPC, webhook sink, API and Postgres/Redis all on loopback. These
+are local workstation numbers, not a staging soak.
+
+| Run | Result |
+| --- | --- |
+| Smoke (`PROFILE=smoke`) | Passed all thresholds; 35.4s, 3,048 HTTP requests (86.0 req/s), 990 iterations, 4,994/4,994 checks, no failed requests; `webhook_drained` = 1 |
+| Smoke p95 latency | health 387.5 ms; invoice lookup 317.0 ms; link lookup 285.2 ms; merchant list 311.0 ms; invoice list 317.7 ms; payment list 217.6 ms; analytics 373.0 ms; create invoice 397.8 ms; create link 435.6 ms; payment intent 139.3 ms; login 560.7 ms; stub prepare 29.3 ms; tx submit 101.6 ms; invoice confirm 159.8 ms; payment create 149.9 ms; payment confirm 108.3 ms |
+| Rate-limit contract | Passed all thresholds; 4.6s, 8 requests, 14/14 checks (4 allowed, 2 throttled with 429 + `RATE_LIMITED` + valid `Retry-After`, another client allowed, recovery request allowed) |
+| Settlement benchmark | Passed all thresholds; 20 iterations × 5 entries at concurrency 4 completed with 0 errors in 885.8 ms (22.58 iterations/s); p95 batch create 85.7 ms, link 38.8 ms, prepare intents 98.7 ms, execute 25.0 ms, iteration 283.8 ms |
+| Cleanup | Removed 2 users, 1 merchant, 84 invoices, 50 payments, 32 links and 1 endpoint; a repeat cleanup is a no-op and fresh reseeds succeed |
+
+### Limitations
+
+- The stub RPC accepts transactions and returns synthetic success; it does not
+  validate signatures or expose real fee, footprint or network latency. The
+  settlement benchmark therefore measures API, database and intent-assembly
+  cost, not on-chain confirmation. Real Testnet transaction and indexer
+  coverage is described under [Testnet end-to-end](#testnet-end-to-end).
+- The webhook sink answers `200` immediately, so these runs measure queue
+  drain, signing and delivery fan-out, not retry/backoff or dead-letter
+  behavior (those are covered by unit/integration tests).
+- The rate-limit test uses a low-quota API instance, `TRUST_PROXY=1` and
+  distinct `X-Forwarded-For` client addresses; it verifies the contract in
+  isolation, not a production-scale flood or multi-replica Redis contention.
+- Browser, extension and mobile rendering performance are outside this suite,
+  and no production secrets or Testnet funds are used.
+- A crashed run can leave `load-<run>` fixtures behind; rerun
+  `loadtest/cleanup.cjs` with that `K6_RUN` to remove them.
 
 ## Backup and restore drill
 

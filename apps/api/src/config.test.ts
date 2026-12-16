@@ -57,6 +57,13 @@ describe("production config", () => {
       domain: undefined,
     });
   });
+
+  it("uses a 60s rate-limit window by default and allows shortening it for tests", () => {
+    const config = loadConfig(base);
+    expect(config.env.RATE_LIMIT_WINDOW_MS).toBe(60_000);
+    const custom = loadConfig({ ...base, RATE_LIMIT_WINDOW_MS: "4000" });
+    expect(custom.env.RATE_LIMIT_WINDOW_MS).toBe(4000);
+  });
 });
 
 describe("page size bounds", () => {

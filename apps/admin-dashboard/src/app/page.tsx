@@ -10,6 +10,7 @@ import type {
 import type { TransactionIntent, UserRole } from "@wpay/types";
 import {
   Alert,
+  AssetSummary,
   Badge,
   Brand,
   Button,
@@ -25,12 +26,15 @@ import {
   statusTone,
 } from "@wpay/ui";
 import {
+  MIXED_ASSET_NOTICE,
   formatAmount,
+  formatAssetAmount,
   freighterAddress,
   signMessageWithFreighter,
   signWithFreighter,
-  usePagination,
+  useAssetCatalogue,
   useSession,
+  type AssetCatalogue,
 } from "@wpay/hooks";
 
 interface IndexerStatus {
@@ -87,6 +91,7 @@ interface PendingIntent {
 
 export default function AdminDashboard(): React.ReactElement {
   const session = useSession();
+  const assets = useAssetCatalogue(session.api, Boolean(session.token));
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [tab, setTab] = useState<Tab>("merchants");
   const [error, setError] = useState<string | null>(null);
@@ -203,6 +208,16 @@ export default function AdminDashboard(): React.ReactElement {
 
         {error ? <Alert tone="error">{error}</Alert> : null}
         {notice ? <Alert tone="success">{notice}</Alert> : null}
+        {assets.status === "loading" ? (
+          <Alert tone="info">Loading asset metadata…</Alert>
+        ) : null}
+        {assets.status === "error" ? (
+          <Alert tone="error">
+            Asset metadata could not be loaded
+            {assets.error ? ` (${assets.error})` : ""}. Amounts fall back to 7 decimals and
+            unresolved tokens are marked unverified.
+          </Alert>
+        ) : null}
 
         <div className="wp-grid" style={{ marginBottom: 20 }}>
           <Stat
@@ -256,11 +271,16 @@ export default function AdminDashboard(): React.ReactElement {
         {tab === "audit" ? <AuditLogs api={session.api} /> : null}
         {tab === "indexer" ? <IndexerPanel api={session.api} /> : null}
         {tab === "treasury" ? (
-          <TreasuryPanel api={session.api} onIntent={(intent, after) => queueIntent(intent, "Treasury withdrawal", after)} />
+          <TreasuryPanel
+            api={session.api}
+            assets={assets}
+            onIntent={(intent, after) => queueIntent(intent, "Treasury withdrawal", after)}
+          />
         ) : null}
         {tab === "settlements" ? (
           <SettlementsPanel
             api={session.api}
+            assets={assets}
             onIntent={(intent, description, after) => queueIntent(intent, description, after)}
           />
         ) : null}
@@ -593,9 +613,11 @@ function IndexerPanel({ api }: { api: WPayApi }): React.ReactElement {
 
 function TreasuryPanel({
   api,
+  assets,
   onIntent,
 }: {
   api: WPayApi;
+  assets: AssetCatalogue;
   onIntent: (intent: TransactionIntent, after: () => Promise<void>) => void;
 }): React.ReactElement {
   const [overview, setOverview] = useState<TreasuryOverview | null>(null);
@@ -641,15 +663,18 @@ function TreasuryPanel({
       <Card title="Treasury" description="Fee revenue held by the treasury vault contract.">
         {error ? <Alert tone="error">{error}</Alert> : null}
         {overview ? (
-          <div className="admin-grid">
-            <Stat label="Fee revenue" value={formatAmount(overview.feeRevenue)} />
-            <Stat label="Gross volume" value={formatAmount(overview.grossVolume)} />
-            <Stat label="Refunded" value={formatAmount(overview.refundedVolume)} />
-            <Stat label="Payments" value={overview.paymentCount} />
-            <Stat
-              label="Vault"
-              value={overview.vaultConfigured ? "configured" : "not configured"}
-            />
+          <div className="wp-stack">
+            <Alert tone="info">{MIXED_ASSET_NOTICE}</Alert>
+            <div className="admin-grid">
+              <Stat label="Fee revenue" value={formatAmount(overview.feeRevenue)} />
+              <Stat label="Gross volume" value={formatAmount(overview.grossVolume)} />
+              <Stat label="Refunded" value={formatAmount(overview.refundedVolume)} />
+              <Stat label="Payments" value={overview.paymentCount} />
+              <Stat
+                label="Vault"
+                value={overview.vaultConfigured ? "configured" : "not configured"}
+              />
+            </div>
           </div>
         ) : (
           <p className="wp-muted">Loading treasury state…</p>
@@ -664,6 +689,11 @@ function TreasuryPanel({
           <Field label="Asset contract">
             <Input value={token} onChange={setToken} placeholder="C… token contract" required />
           </Field>
+          {token.trim() ? (
+            <div className="wp-muted">
+              <AssetSummary asset={assets.resolve(token)} />
+            </div>
+          ) : null}
           <Field label="Destination">
             <Input value={to} onChange={setTo} placeholder="G… destination" required />
           </Field>
@@ -684,9 +714,11 @@ function TreasuryPanel({
 
 function SettlementsPanel({
   api,
+  assets,
   onIntent,
 }: {
   api: WPayApi;
+  assets: AssetCatalogue;
   onIntent: (
     intent: TransactionIntent,
     description: string,
@@ -890,43 +922,54 @@ function SettlementsPanel({
         ) : null}
         {list.items.length === 0 && !list.loading && !list.error ? (
           <EmptyState title="No settlement windows" />
-        ) : null}
-        {list.items.length > 0 ? (
-          <>
-            <table className="wp-table">
-              <thead>
-                <tr>
-                  <th>Token</th>
-                  <th>Period</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.items.map((row) => (
-                  <tr key={row.id}>
-                    <td className="wp-mono">{row.token.slice(0, 12)}…</td>
-                    <td>
-                      {new Date(row.periodStart).toLocaleDateString()} –{" "}
-                      {new Date(row.periodEnd).toLocaleDateString()}
-                    </td>
-                    <td>{formatAmount(row.total)}</td>
-                    <td>
-                      <Badge tone={statusTone(row.status)}>{row.status}</Badge>
-                    </td>
-                    <td>
-                      <div className="wp-stack" style={{ gap: 6 }}>
-                        <div className="wp-row">
-                          <Input
-                            value={linkValues[row.id] ?? ""}
-                            onChange={(value) =>
-                              setLinkValues((current) => ({ ...current, [row.id]: value }))
-                            }
-                            placeholder="window id"
-                          />
-                          <Button small variant="secondary" onClick={() => void link(row.id)}>
-                            Link
+        ) : (
+          <table className="wp-table">
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th>Period</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((row) => {
+                const asset = assets.resolve(row.token);
+                return (
+                <tr key={row.id}>
+                  <td>
+                    <AssetSummary asset={asset} />
+                  </td>
+                  <td>
+                    {new Date(row.periodStart).toLocaleDateString()} –{" "}
+                    {new Date(row.periodEnd).toLocaleDateString()}
+                  </td>
+                  <td>{formatAssetAmount(row.total, asset)}</td>
+                  <td>
+                    <Badge tone={statusTone(row.status)}>{row.status}</Badge>
+                  </td>
+                  <td>
+                    <div className="wp-stack" style={{ gap: 6 }}>
+                      <div className="wp-row">
+                        <Input
+                          value={linkValues[row.id] ?? ""}
+                          onChange={(value) =>
+                            setLinkValues((current) => ({ ...current, [row.id]: value }))
+                          }
+                          placeholder="window id"
+                        />
+                        <Button small variant="secondary" onClick={() => void link(row.id)}>
+                          Link
+                        </Button>
+                      </div>
+                      <div className="wp-row">
+                        <Button small onClick={() => void buildIntents(row.id)}>
+                          Build intents
+                        </Button>
+                        {row.status === "CLOSED" ? (
+                          <Button small onClick={() => void execute(row.id)}>
+                            Execute
                           </Button>
                         </div>
                         <div className="wp-row">
@@ -945,22 +988,14 @@ function SettlementsPanel({
                           ) : null}
                         </div>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <PaginationControls
-              itemCount={list.items.length}
-              hasMore={list.hasMore}
-              loadingMore={list.loadingMore}
-              error={list.error}
-              onLoadMore={list.loadMore}
-              onRetry={list.retry}
-              onRefresh={list.refresh}
-            />
-          </>
-        ) : null}
+                    </div>
+                  </td>
+                </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </Card>
     </div>
   );

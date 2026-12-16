@@ -187,10 +187,11 @@ export class RateLimitGuard implements CanActivate {
    */
   private readonly store: RateLimitStore;
   private readonly limit: number;
-  private readonly windowMs = 60_000;
+  private readonly windowMs: number;
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     this.limit = config.env.RATE_LIMIT_PER_MINUTE;
+    this.windowMs = config.env.RATE_LIMIT_WINDOW_MS;
     this.store = config.env.REDIS_URL
       ? new RedisRateLimitStore(createRedisClient(config.env.REDIS_URL))
       : new MemoryRateLimitStore();
