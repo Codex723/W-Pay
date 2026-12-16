@@ -1,0 +1,76 @@
+"use client";
+
+import { useEffect } from "react";
+import type { WPayApi } from "@wpay/sdk/api";
+import { Alert, Badge, Card, EmptyState, statusTone } from "@wpay/ui";
+import { formatAmount } from "@wpay/hooks/format";
+import { usePanelState } from "@wpay/hooks/tabs";
+
+export default function Settlements({
+  api,
+  merchantId,
+}: {
+  api: WPayApi;
+  merchantId: string;
+}): React.ReactElement {
+  const [items, setItems] = usePanelState<
+    Array<{
+      id: string;
+      token: string;
+      periodStart: string;
+      periodEnd: string;
+      status: string;
+      total: string;
+    }>
+  >(`m:${merchantId}:settlements:items`, []);
+  const [error, setError] = usePanelState<string | null>(`m:${merchantId}:settlements:error`, null);
+
+  useEffect(() => {
+    api.settlements
+      .list({ merchantId, limit: 50 })
+      .then((page) => setItems(page.items))
+      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "failed"));
+  }, [api, merchantId]);
+
+  return (
+    <Card
+      title="Settlement batches"
+      description="On-chain settlement windows that include this merchant. Operators open, close and execute them."
+    >
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      {items.length === 0 ? (
+        <EmptyState
+          title="No settlement batches"
+          description="Batches created by the platform operator appear here."
+        />
+      ) : (
+        <table className="wp-table">
+          <thead>
+            <tr>
+              <th>Token</th>
+              <th>Period</th>
+              <th>Total</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((entry) => (
+              <tr key={entry.id}>
+                <td className="wp-mono">{entry.token.slice(0, 12)}…</td>
+                <td>
+                  {new Date(entry.periodStart).toLocaleDateString()} –{" "}
+                  {new Date(entry.periodEnd).toLocaleDateString()}
+                </td>
+                <td>{formatAmount(entry.total)}</td>
+                <td>
+                  <Badge tone={statusTone(entry.status)}>{entry.status}</Badge>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+

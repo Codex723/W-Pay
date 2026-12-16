@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
@@ -63,17 +64,12 @@ function CheckoutQr({ number }: { number: string }): React.ReactElement | null {
   if (!href) return null;
   return (
     <div className="checkout-qr">
-      <QRCodeSVG
-        value={href}
-        size={132}
-        level="M"
-        marginSize={2}
-        title="QR code for this invoice checkout URL"
-      />
-      <p className="wp-muted">Scan to open invoice {number} on a phone.</p>
+      <p className="wp-muted" role="status">
+        Loading QR code…
+      </p>
     </div>
-  );
-}
+  ),
+});
 
 type Phase = "idle" | "signing" | "submitting" | "confirming" | "confirmed";
 
@@ -247,6 +243,7 @@ export default function CheckoutPage(): React.ReactElement {
     setError(null);
     setBusy(true);
     try {
+      const { connectFreighter } = await import("@wpay/hooks/freighter");
       const connected = await connectFreighter();
       walletProvider.current = connected.wallet;
       setWallet(connected.address);
@@ -361,6 +358,10 @@ export default function CheckoutPage(): React.ReactElement {
     let signedHash: string | null = null;
     let signedAt: number | null = null;
     try {
+      const [{ assertFreighterNetwork, connectFreighter }, { transactionHashFromXdr }] = await Promise.all([
+        import("@wpay/hooks/freighter"),
+        import("@wpay/sdk/soroban"),
+      ]);
       let walletApi = walletProvider.current;
       let payer = wallet;
       if (!walletApi || !payer) {
@@ -696,7 +697,11 @@ export default function CheckoutPage(): React.ReactElement {
               </div>
             </div>
 
-            {invoice.status === "OPEN" && !expired ? <CheckoutQr number={invoice.number} /> : null}
+            {invoice.status === "OPEN" && !expired ? (
+              <QrBoundary>
+                <CheckoutQr number={invoice.number} />
+              </QrBoundary>
+            ) : null}
 
             {invoice.fee && invoice.net ? (
               <dl className="checkout-breakdown">

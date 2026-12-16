@@ -292,7 +292,9 @@ manual screen-reader checklist are in [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY
 Settlement batches, their intents and the reconciliation
 runbook are in [docs/SETTLEMENT.md](docs/SETTLEMENT.md); Testnet evidence and
 re-verification steps are in
-[docs/TESTNET_VERIFICATION.md](docs/TESTNET_VERIFICATION.md).
+[docs/TESTNET_VERIFICATION.md](docs/TESTNET_VERIFICATION.md). Frontend bundle
+splitting measurements and the enforced JS budgets are in
+[docs/FRONTEND_PERFORMANCE.md](docs/FRONTEND_PERFORMANCE.md).
 
 ## Quickstart
 

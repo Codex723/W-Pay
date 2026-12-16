@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import type {
   AdminMerchantRecord,
@@ -15,9 +16,6 @@ import {
   Brand,
   Button,
   Card,
-  EmptyState,
-  Field,
-  Input,
   PageHeader,
   PaginationControls,
   Spinner,
@@ -192,7 +190,10 @@ export default function AdminDashboard(): React.ReactElement {
           <div className="wp-row">
             <Badge tone="danger">ADMIN</Badge>
             <span className="wp-muted">{session.user?.email}</span>
-            <Button small variant="secondary" onClick={session.logout}>
+            <Button small variant="secondary" onClick={() => {
+              clearPanelState();
+              session.logout();
+            }}>
               Sign out
             </Button>
           </div>
@@ -245,22 +246,24 @@ export default function AdminDashboard(): React.ReactElement {
 
         {pending ? (
           <div style={{ marginBottom: 20 }}>
-            <IntentSigner
-              api={session.api}
-              intent={pending.intent}
-              description={pending.description}
-              onSigned={(hash) => {
-                setNotice(`${pending.description} confirmed on chain: ${hash}`);
-                setPending(null);
-                void pending.after?.();
-              }}
-              onDismiss={() => setPending(null)}
-            />
+            <LazyPanel active>
+              <IntentSignerPanel
+                api={session.api}
+                intent={pending.intent}
+                description={pending.description}
+                onSigned={(hash) => {
+                  setNotice(`${pending.description} confirmed on chain: ${hash}`);
+                  setPending(null);
+                  void pending.after?.();
+                }}
+                onDismiss={() => setPending(null)}
+              />
+            </LazyPanel>
           </div>
         ) : null}
 
         <div className="admin-tabs" role="tablist" aria-label="Admin sections">
-          {(["merchants", "audit", "indexer", "treasury", "settlements"] as Tab[]).map((entry) => (
+          {ADMIN_TABS.map((entry) => (
             <button
               key={entry}
               role="tab"
@@ -277,8 +280,6 @@ export default function AdminDashboard(): React.ReactElement {
         {tab === "merchants" ? (
           <Merchants api={session.api} onIntent={queueIntent} onError={setError} onNotice={setNotice} />
         ) : null}
-        {tab === "audit" ? <AuditLogs api={session.api} /> : null}
-        {tab === "indexer" ? <IndexerPanel api={session.api} /> : null}
         {tab === "treasury" ? (
           <TreasuryPanel
             api={session.api}

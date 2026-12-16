@@ -1,0 +1,20 @@
+{
+  "web": {
+    "firstLoadKb": 145,
+    "routeChunkKb": 25,
+    "forbiddenInitial": [
+      "QR code for this invoice checkout URL",
+      "No Stellar wallet detected"
+    ]
+  },
+  "merchant-dashboard": {
+    "firstLoadKb": 145,
+    "routeChunkKb": 25,
+    "forbiddenInitial": ["No Stellar wallet detected"]
+  },
+  "admin-dashboard": {
+    "firstLoadKb": 145,
+    "routeChunkKb": 25,
+    "forbiddenInitial": ["No Stellar wallet detected"]
+  }
+}

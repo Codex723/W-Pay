@@ -18,6 +18,8 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   use: {
     trace: "retain-on-failure",
+    // Container /dev/shm is often 64 MB; renderer pages can crash while loading dev chunks.
+    launchOptions: { args: ["--disable-dev-shm-usage"] },
   },
   projects: [
     { name: "checkout", testMatch: /checkout\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3100" } },
@@ -27,25 +29,25 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // The Next dev server resolves workspace packages from their dist output,
-      // so a fresh checkout must build the apps' dependencies first.
-      command: `${build} && pnpm --filter @wpay/web exec next dev -p 3100`,
+      // Production builds avoid dev-server compilation spikes and exercise the
+      // split chunks and bundle budgets that ship.
+      command: `${build} && pnpm --filter @wpay/web exec next start -p 3100`,
       url: "http://localhost:3100",
-      timeout: 300_000,
+      timeout: 600_000,
       reuseExistingServer: !process.env.CI,
       env,
     },
     {
-      command: `${build} && pnpm --filter @wpay/merchant-dashboard exec next dev -p 3101`,
+      command: `${build} && pnpm --filter @wpay/merchant-dashboard exec next start -p 3101`,
       url: "http://localhost:3101",
-      timeout: 300_000,
+      timeout: 600_000,
       reuseExistingServer: !process.env.CI,
       env,
     },
     {
-      command: `${build} && pnpm --filter @wpay/admin-dashboard exec next dev -p 3102`,
+      command: `${build} && pnpm --filter @wpay/admin-dashboard exec next start -p 3102`,
       url: "http://localhost:3102",
-      timeout: 300_000,
+      timeout: 600_000,
       reuseExistingServer: !process.env.CI,
       env,
     },

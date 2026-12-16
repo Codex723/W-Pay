@@ -1,0 +1,69 @@
+"use client";
+
+import type { AdminMerchant } from "../lib/types";
+import { Badge, Button, Card, EmptyState, statusTone } from "@wpay/ui";
+
+export default function Merchants({
+  merchants,
+  onStatus,
+}: {
+  merchants: AdminMerchant[];
+  onStatus: (id: string, action: "approve" | "suspend") => Promise<void>;
+}): React.ReactElement {
+  return (
+    <Card title="Merchants">
+      {merchants.length === 0 ? (
+        <EmptyState title="No merchants" description="Merchants appear after registration." />
+      ) : (
+        <table className="wp-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Status</th>
+              <th>Fee</th>
+              <th>Registry id</th>
+              <th>Created</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {merchants.map((merchant) => (
+              <tr key={merchant.id}>
+                <td>
+                  <div>{merchant.name}</div>
+                  <div className="wp-mono">{merchant.ownerAddress.slice(0, 10)}…</div>
+                </td>
+                <td>
+                  <Badge tone={statusTone(merchant.status)}>{merchant.status}</Badge>
+                </td>
+                <td>{merchant.feeBps} bps</td>
+                <td className="wp-mono">{merchant.registryId ?? "—"}</td>
+                <td>{new Date(merchant.createdAt).toLocaleDateString()}</td>
+                <td>
+                  {merchant.status === "PENDING" || merchant.status === "SUSPENDED" ? (
+                    <Button small onClick={() => void onStatus(merchant.id, "approve")}>
+                      Approve
+                    </Button>
+                  ) : merchant.status === "ACTIVE" ? (
+                    <Button
+                      small
+                      variant="secondary"
+                      onClick={() => {
+                        if (window.confirm(`Suspend ${merchant.name}? They can no longer receive payments.`)) {
+                          void onStatus(merchant.id, "suspend");
+                        }
+                      }}
+                    >
+                      Suspend
+                    </Button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+

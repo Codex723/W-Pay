@@ -25,9 +25,6 @@ import {
   Brand,
   Button,
   Card,
-  EmptyState,
-  Field,
-  Input,
   PageHeader,
   PaginationControls,
   Select,
@@ -172,7 +169,10 @@ export default function MerchantDashboard(): React.ReactElement {
           <Brand />
           <div className="wp-row">
             <span className="wp-muted">{session.user?.email ?? "merchant"}</span>
-            <Button variant="secondary" small onClick={session.logout}>
+            <Button variant="secondary" small onClick={() => {
+              clearPanelState();
+              session.logout();
+            }}>
               Sign out
             </Button>
           </div>
@@ -226,18 +226,7 @@ export default function MerchantDashboard(): React.ReactElement {
             ) : null}
 
             <div className="dash-tabs" role="tablist" aria-label="Merchant sections">
-              {(
-                [
-                  "overview",
-                  "payments",
-                  "invoices",
-                  "links",
-                  "refunds",
-                  "settlements",
-                  "subscriptions",
-                  "developers",
-                ] as Tab[]
-              ).map((entry) => (
+              {MERCHANT_TABS.map((entry) => (
                 <button
                   key={entry}
                   role="tab"
