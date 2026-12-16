@@ -4,8 +4,47 @@
   "private": true,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./async": {
+      "types": "./dist/async.d.ts",
+      "import": "./dist/esm/async.js",
+      "require": "./dist/async.js",
+      "default": "./dist/async.js"
+    },
+    "./format": {
+      "types": "./dist/format.d.ts",
+      "import": "./dist/esm/format.js",
+      "require": "./dist/format.js",
+      "default": "./dist/format.js"
+    },
+    "./freighter": {
+      "types": "./dist/freighter.d.ts",
+      "import": "./dist/esm/freighter.js",
+      "require": "./dist/freighter.js",
+      "default": "./dist/freighter.js"
+    },
+    "./session": {
+      "types": "./dist/session.d.ts",
+      "import": "./dist/esm/session.js",
+      "require": "./dist/session.js",
+      "default": "./dist/session.js"
+    },
+    "./tabs": {
+      "types": "./dist/tabs.d.ts",
+      "import": "./dist/esm/tabs.js",
+      "require": "./dist/tabs.js",
+      "default": "./dist/tabs.js"
+    }
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.esm.json && node -e \"require('node:fs').writeFileSync('dist/esm/package.json', JSON.stringify({type:'module'}))\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "oxlint src",
     "test": "vitest run --passWithNoTests",

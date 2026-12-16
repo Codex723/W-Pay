@@ -1,88 +1,27 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
-import type { AssetRecord, PublicInvoiceRecord, PublicPaymentLinkRecord } from "@wpay/types";
-import { transactionHashFromXdr } from "@wpay/sdk";
+import type { PublicInvoiceRecord, PublicPaymentLinkRecord } from "@wpay/types";
 import { Alert, Badge, Brand, Button, Card, Field, Input, statusTone } from "@wpay/ui";
-import {
-  assertFreighterNetwork,
-  connectFreighter,
-  formatAmount,
-  useSession,
-  type FreighterLike,
-} from "@wpay/hooks";
+import { formatAmount } from "@wpay/hooks/format";
+import type { FreighterLike } from "@wpay/hooks/freighter";
+import { useSession } from "@wpay/hooks/session";
+import AssetSummary from "../components/AssetSummary";
+import QrBoundary from "../components/QrBoundary";
+import { assetLabel, explorerUrl, formatDate, shortAddress } from "../lib/checkout";
 
-function shortAddress(address: string): string {
-  return `${address.slice(0, 8)}…${address.slice(-6)}`;
-}
-
-function assetLabel(token: string): string {
-  return token === "native" ? "XLM" : shortAddress(token);
-}
-
-/** Asset code, issuer and network — never a ticker inferred from a contract id. */
-function AssetSummary({ asset }: { asset: AssetRecord }): React.ReactElement {
-  if (!asset.code) {
-    return (
-      <span>
-        Unverified asset · {shortAddress(asset.token)} · {asset.network}
-      </span>
-    );
-  }
-  return (
-    <span>
-      {asset.code}
-      {asset.issuer ? ` · issuer ${shortAddress(asset.issuer)}` : " · native"} · {asset.network}
-      {asset.verified ? "" : " · unverified"}
-    </span>
-  );
-}
-
-function formatDate(value: string | null): string {
-  if (!value) return "—";
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
-
-function explorerNetwork(networkPassphrase: string | null): "public" | "testnet" | null {
-  if (!networkPassphrase) return "testnet";
-  if (networkPassphrase.startsWith("Public Global Stellar Network")) return "public";
-  if (networkPassphrase.startsWith("Test SDF Network")) return "testnet";
-  return null;
-}
-
-function explorerUrl(hash: string, networkPassphrase: string | null): string | null {
-  const network = explorerNetwork(networkPassphrase);
-  return network ? `https://stellar.expert/explorer/${network}/tx/${hash}` : null;
-}
-
-/**
- * Shares the current invoice URL with a phone. The value is computed after
- * mount so the server-rendered checkout never encodes a stale or empty URL.
- */
-function CheckoutQr({ number }: { number: string }): React.ReactElement | null {
-  const [href, setHref] = useState<string | null>(null);
-  useEffect(() => {
-    setHref(`${window.location.origin}/?invoice=${encodeURIComponent(number)}`);
-  }, [number]);
-  if (!href) return null;
-  return (
+const CheckoutQr = dynamic(() => import("../components/CheckoutQr"), {
+  ssr: false,
+  loading: () => (
     <div className="checkout-qr">
-      <QRCodeSVG
-        value={href}
-        size={132}
-        level="M"
-        marginSize={2}
-        title="QR code for this invoice checkout URL"
-      />
-      <p className="wp-muted">Scan to open invoice {number} on a phone.</p>
+      <p className="wp-muted" role="status">
+        Loading QR code…
+      </p>
     </div>
-  );
-}
+  ),
+});
 
 type Phase = "idle" | "signing" | "submitting" | "confirming" | "confirmed";
 
@@ -186,6 +125,7 @@ export default function CheckoutPage(): React.ReactElement {
     setError(null);
     setBusy(true);
     try {
+      const { connectFreighter } = await import("@wpay/hooks/freighter");
       const connected = await connectFreighter();
       walletProvider.current = connected.wallet;
       setWallet(connected.address);
@@ -239,6 +179,10 @@ export default function CheckoutPage(): React.ReactElement {
     setLedger(null);
     let signedHash: string | null = null;
     try {
+      const [{ assertFreighterNetwork, connectFreighter }, { transactionHashFromXdr }] = await Promise.all([
+        import("@wpay/hooks/freighter"),
+        import("@wpay/sdk/soroban"),
+      ]);
       let walletApi = walletProvider.current;
       let payer = wallet;
       if (!walletApi || !payer) {
@@ -494,7 +438,11 @@ export default function CheckoutPage(): React.ReactElement {
               </div>
             </div>
 
-            {invoice.status === "OPEN" && !expired ? <CheckoutQr number={invoice.number} /> : null}
+            {invoice.status === "OPEN" && !expired ? (
+              <QrBoundary>
+                <CheckoutQr number={invoice.number} />
+              </QrBoundary>
+            ) : null}
 
             {invoice.fee && invoice.net ? (
               <dl className="checkout-breakdown">

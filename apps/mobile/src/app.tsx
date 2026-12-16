@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { InvoiceRecord } from "@wpay/types";
 import { Alert, Badge, Brand, Button, Card, Field, Input, statusTone } from "@wpay/ui";
-import { formatAmount, resolveApiBaseUrl } from "@wpay/hooks";
+import { formatAmount } from "@wpay/hooks/format";
+import { resolveApiBaseUrl } from "@wpay/hooks/session";
 import { WPayApi } from "@wpay/sdk";
 
 const viteEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
