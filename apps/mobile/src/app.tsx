@@ -1,64 +1,104 @@
-import { useState } from "react";
-import type { InvoiceRecord } from "@wpay/types";
-import { Alert, Badge, Brand, Button, Card, Field, Input, statusTone } from "@wpay/ui";
-import { formatAmount } from "@wpay/hooks/format";
-import { resolveApiBaseUrl } from "@wpay/hooks/session";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { PublicInvoiceRecord } from "@wpay/types";
+import { Alert, Badge, Brand, Button, Card, Field, Input } from "@wpay/ui";
+import { resolveApiBaseUrl } from "@wpay/hooks";
 import { WPayApi } from "@wpay/sdk";
+import { resolveCheckoutBaseUrl } from "./config";
+import {
+  buildCheckoutLink,
+  lookupValidationError,
+  normalizeInvoiceNumber,
+  readInvoiceDeepLink,
+} from "./invoice";
+import { InvoiceCard } from "./invoice-card";
 
 const viteEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
 const resolved = resolveApiBaseUrl(viteEnv?.VITE_API_URL, "VITE_API_URL");
+const checkout = resolveCheckoutBaseUrl(viteEnv?.VITE_CHECKOUT_URL, "VITE_CHECKOUT_URL");
 
 const api = new WPayApi({ baseUrl: resolved.url });
-const checkoutBase =
-  viteEnv?.VITE_CHECKOUT_URL?.replace(/\/+$/, "") ?? "https://wpay-web.vercel.app";
 
 export function App(): React.ReactElement {
   const [number, setNumber] = useState("");
-  const [invoice, setInvoice] = useState<InvoiceRecord | null>(null);
+  const [invoice, setInvoice] = useState<PublicInvoiceRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const autoLookedUp = useRef<string | null>(null);
 
-  async function lookup(event: React.FormEvent): Promise<void> {
-    event.preventDefault();
+  const lookupNumber = useCallback(async (raw: string): Promise<void> => {
+    const validation = lookupValidationError(raw);
+    if (validation) {
+      setInvoice(null);
+      setError(validation);
+      return;
+    }
     if (resolved.error) {
+      setInvoice(null);
       setError(resolved.error);
       return;
     }
+    const normalized = normalizeInvoiceNumber(raw);
+    setNumber(normalized);
     setBusy(true);
     setError(null);
     setInvoice(null);
+    setCopied(false);
     try {
-      const found = await api.invoices.public(number.trim().toUpperCase());
+      const found = await api.invoices.public(normalized);
       setInvoice(found);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "lookup failed");
     } finally {
       setBusy(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const link = readInvoiceDeepLink(window.location.search);
+    if (link.error) {
+      setError(link.error);
+      return;
+    }
+    if (!link.number || autoLookedUp.current === link.number) return;
+    autoLookedUp.current = link.number;
+    setNumber(link.number);
+    void lookupNumber(link.number);
+  }, [lookupNumber]);
+
+  async function lookup(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    await lookupNumber(number);
   }
 
   async function copyLink(): Promise<void> {
     if (!invoice) return;
-    const url = `${checkoutBase}/?invoice=${encodeURIComponent(invoice.number)}`;
+    if (checkout.error) {
+      setError(checkout.error);
+      return;
+    }
+    const url = buildCheckoutLink(checkout.url, invoice.number);
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      setError(null);
     } catch {
       setError("clipboard is not available on this device");
     }
   }
 
+  const configError = resolved.error ?? checkout.error;
+
   return (
     <main className="mobile-shell">
       <div className="mobile-brand">
         <Brand />
-        <Badge tone="neutral">Mobile</Badge>
+        <Badge tone="neutral">Lookup</Badge>
       </div>
 
-      {resolved.error ? (
+      {configError ? (
         <div style={{ marginBottom: 14 }}>
-          <Alert tone="error">{resolved.error}</Alert>
+          <Alert tone="error">{configError}</Alert>
         </div>
       ) : null}
 
@@ -81,31 +121,13 @@ export function App(): React.ReactElement {
 
       {invoice ? (
         <div style={{ marginTop: 14 }}>
-          <Card>
-            <div className="wp-row wp-between">
-              <span className="wp-mono">{invoice.number}</span>
-              <Badge tone={statusTone(invoice.status)}>{invoice.status}</Badge>
-            </div>
-            <div className="mobile-amount">{formatAmount(invoice.amount)}</div>
-            <p className="wp-muted">
-              Due {new Date(invoice.dueAt).toLocaleDateString()}
-              {invoice.memo ? ` · ${invoice.memo}` : ""}
-            </p>
-            <Button variant="secondary" onClick={() => void copyLink()}>
-              {copied ? "Link copied" : "Copy payment link"}
-            </Button>
-            <p className="wp-muted" style={{ marginTop: 12 }}>
-              Wallet signing is available in the browser checkout; this mobile view is a
-              read-only companion so no payment is ever shown as completed without a network
-              confirmation.
-            </p>
-          </Card>
+          <InvoiceCard invoice={invoice} copied={copied} onCopyLink={() => void copyLink()} />
         </div>
       ) : null}
 
       <p className="mobile-note">
-        W-Pay · Stellar and Soroban settlement
-        {resolved.error ? " · API not configured" : ""}
+        W-Pay · Read-only invoice lookup · Payments open in the browser checkout
+        {configError ? " · Configuration required" : ""}
       </p>
     </main>
   );

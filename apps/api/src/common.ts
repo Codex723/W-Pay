@@ -19,6 +19,7 @@ import type { Request, Response, NextFunction } from "express";
 import { createHash, randomBytes } from "node:crypto";
 import type { ZodSchema } from "zod";
 import type { UserRole } from "@wpay/types";
+import { decodeCursor } from "@wpay/shared";
 import { APP_CONFIG, type AppConfig } from "./config";
 import { PrismaService } from "./prisma.service";
 import {
@@ -40,6 +41,25 @@ export interface AuthUser {
   /** When authenticated with an API key, the merchant it is scoped to. */
   scopedMerchantId: string | null;
   viaApiKey: boolean;
+}
+
+/**
+ * Decodes an opaque page cursor emitted by `encodeCursor` into a Prisma
+ * `cursor` clause. Invalid cursors are a client error, never a 500.
+ */
+export function pageCursor(
+  cursor: string | undefined,
+): { cursor: { id: string }; skip: number } | null {
+  if (!cursor) return null;
+  try {
+    return { cursor: { id: decodeCursor(cursor) }, skip: 1 };
+  } catch {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: "VALIDATION_FAILED",
+      message: "invalid cursor",
+    });
+  }
 }
 
 export const CurrentUser = createParamDecorator(
@@ -167,10 +187,11 @@ export class RateLimitGuard implements CanActivate {
    */
   private readonly store: RateLimitStore;
   private readonly limit: number;
-  private readonly windowMs = 60_000;
+  private readonly windowMs: number;
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     this.limit = config.env.RATE_LIMIT_PER_MINUTE;
+    this.windowMs = config.env.RATE_LIMIT_WINDOW_MS;
     this.store = config.env.REDIS_URL
       ? new RedisRateLimitStore(createRedisClient(config.env.REDIS_URL))
       : new MemoryRateLimitStore();

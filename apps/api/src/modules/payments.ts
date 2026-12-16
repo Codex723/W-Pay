@@ -32,6 +32,7 @@ import { WebhooksModule } from "../webhooks/webhooks.controller";
 import {
   CurrentUser,
   ZodPipe,
+  pageCursor,
   requireMerchantAccess,
   type AuthUser,
 } from "../common";
@@ -210,9 +211,9 @@ export class PaymentsService {
                 : { ownerUserId: user.id },
             }),
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...pageCursor(query.cursor),
     });
     const items = rows.slice(0, limit).map(toPaymentRecord);
     return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };

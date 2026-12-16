@@ -35,6 +35,7 @@ import {
   Roles,
   ZodPipe,
   generateApiKey,
+  pageCursor,
   requireMerchantAccess,
   type AuthUser,
 } from "../common";
@@ -271,9 +272,9 @@ export class PlatformService {
             ? { merchantId: user.scopedMerchantId ?? "__no_merchant_scope__" }
             : { merchant: { ownerUserId: user.id } }),
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      ...pageCursor(query.cursor),
     });
     const items = rows.slice(0, limit).map((row) => ({
       id: row.id,
@@ -540,7 +541,7 @@ export class PlatformService {
   async listApiKeys(user: AuthUser) {
     const rows = await this.prisma.apiKey.findMany({
       where: { userId: user.id },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     return {
       items: rows.map((row) => ({
@@ -585,7 +586,7 @@ export class PlatformService {
           ...(query.unreadOnly ? [{ readAt: null }] : []),
         ],
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 50,
     });
     return { items: serializeBigInts(rows), nextCursor: null };
@@ -862,11 +863,12 @@ export class AdminController {
 
   @Roles("OPERATOR" as UserRole)
   @Get("audit-logs")
-  auditLogs(@Query() query: { limit?: string; action?: string; entity?: string }) {
+  auditLogs(@Query() query: { limit?: string; action?: string; entity?: string; cursor?: string }) {
     return this.audit.list({
       limit: query.limit ? Number(query.limit) : undefined,
       action: query.action,
       entity: query.entity,
+      cursor: query.cursor,
     });
   }
 
@@ -878,7 +880,7 @@ export class AdminController {
       this.prisma.indexerFailure.count({ where: { resolvedAt: null } }),
       this.prisma.indexerFailure.findMany({
         where: { resolvedAt: null },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 10,
       }),
     ]);
@@ -908,7 +910,7 @@ export class AdminController {
     const take = Math.min(Math.max(Number(limit ?? 50), 1), 200);
     const rows = await this.prisma.indexerFailure.findMany({
       where: { resolvedAt: null },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take,
     });
     return {
@@ -982,24 +984,29 @@ export class AdminController {
 
   @Roles("OPERATOR" as UserRole)
   @Get("merchants")
-  async merchants(@Query("status") status?: string) {
+  async merchants(
+    @Query() query: { status?: string; limit?: string; cursor?: string },
+  ) {
+    const limit = clampPageSize(query.limit ? Number(query.limit) : undefined);
     const rows = await this.prisma.merchant.findMany({
-      where: status ? { status: status as never } : {},
-      orderBy: { createdAt: "desc" },
-      take: 100,
+      where: query.status ? { status: query.status as never } : {},
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+      ...pageCursor(query.cursor),
     });
+    const items = rows.slice(0, limit).map((row) => ({
+      id: row.id,
+      name: row.name,
+      ownerAddress: row.ownerAddress,
+      settlementAddress: row.settlementAddress,
+      status: row.status,
+      feeBps: row.feeBps,
+      registryId: row.registryId?.toString() ?? null,
+      createdAt: row.createdAt.toISOString(),
+    }));
     return {
-      items: rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        ownerAddress: row.ownerAddress,
-        settlementAddress: row.settlementAddress,
-        status: row.status,
-        feeBps: row.feeBps,
-        registryId: row.registryId?.toString() ?? null,
-        createdAt: row.createdAt.toISOString(),
-      })),
-      nextCursor: null,
+      items,
+      nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null,
     };
   }
 }

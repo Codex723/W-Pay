@@ -139,6 +139,8 @@ export const ServerEnvSchema = z.object({
   /** Operator address used to prepare intents when no signer secret is set. */
   SETTLEMENT_OPERATOR_ADDRESS: address.optional(),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(120),
+  /** Fixed rate-limit window in milliseconds. */
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(60_000),
   /** Enables the shared rate-limit counters; unset means in-process counters. */
   REDIS_URL: z.string().url().optional(),
   /** Explicit opt-in required to run production with per-process limits. */

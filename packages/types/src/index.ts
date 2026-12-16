@@ -380,6 +380,7 @@ export interface RefundRecord {
   paymentId: string;
   merchantId: string;
   payerAddress: string;
+  token: string;
   amount: string;
   reason: string;
   status: RefundStatus;
