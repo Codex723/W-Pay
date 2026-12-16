@@ -2,7 +2,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 const apiUrl = "http://localhost:4100";
 const build = "node tests/playwright/prepare.mjs";
-const env = { NEXT_PUBLIC_API_URL: apiUrl, NEXT_TELEMETRY_DISABLED: "1" };
+const env = {
+  NEXT_PUBLIC_API_URL: apiUrl,
+  VITE_API_URL: apiUrl,
+  NEXT_TELEMETRY_DISABLED: "1",
+};
 
 export default defineConfig({
   testDir: "tests/playwright",
@@ -18,9 +22,10 @@ export default defineConfig({
     launchOptions: { args: ["--disable-dev-shm-usage"] },
   },
   projects: [
-    { name: "checkout", testMatch: /(checkout|checkout-lazy)\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3100" } },
-    { name: "merchant", testMatch: /(merchant|merchant-lazy)\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3101" } },
-    { name: "admin", testMatch: /(admin|admin-lazy)\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3102" } },
+    { name: "checkout", testMatch: /checkout\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3100" } },
+    { name: "merchant", testMatch: /merchant\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3101" } },
+    { name: "admin", testMatch: /admin\.spec\.ts/, use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3102" } },
+    { name: "a11y", testMatch: /a11y\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: [
     {
@@ -43,6 +48,20 @@ export default defineConfig({
       command: `${build} && pnpm --filter @wpay/admin-dashboard exec next start -p 3102`,
       url: "http://localhost:3102",
       timeout: 600_000,
+      reuseExistingServer: !process.env.CI,
+      env,
+    },
+    {
+      command: `${build} && pnpm --filter @wpay/mobile exec vite --port 3103 --strictPort`,
+      url: "http://localhost:3103",
+      timeout: 300_000,
+      reuseExistingServer: !process.env.CI,
+      env,
+    },
+    {
+      command: `${build} && pnpm --filter @wpay/extension build && node tests/playwright/static-server.mjs apps/extension/dist 3104`,
+      url: "http://localhost:3104/popup.html",
+      timeout: 300_000,
       reuseExistingServer: !process.env.CI,
       env,
     },

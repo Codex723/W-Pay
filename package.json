@@ -13,6 +13,10 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:scripts": "node --test scripts/lib/*.test.mjs",
+    "docs:check": "node scripts/docs/check.mjs",
+    "docs:build": "node scripts/docs/build.mjs",
+    "examples:typecheck": "tsc -p examples/tsconfig.json",
+    "examples:build": "node scripts/build-examples.mjs",
     "clean": "turbo run clean",
     "contracts:build": "bash scripts/build-contracts.sh",
     "contracts:test": "cargo test --manifest-path packages/contracts/Cargo.toml",
@@ -31,6 +35,7 @@
     "check:bundle": "node scripts/check-bundle-budget.mjs --all"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.0",
     "@prisma/client": "6.19.3",
     "@swc/core": "1.16.22",

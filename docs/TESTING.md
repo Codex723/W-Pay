@@ -87,33 +87,33 @@ pnpm exec playwright install --with-deps chromium
 pnpm test:browser
 ```
 
-Nineteen Chromium tests run in three projects. `tests/playwright/prepare.mjs`
-builds the three production Next apps once, then each server runs
-`next start` against mocked API routes (no external network, secrets or Testnet
-funds):
+Fourteen Chromium tests run in four projects, each against its own dev server
+built once by `tests/playwright/prepare.mjs` (mobile PWA and extension popup
+servers are used by the accessibility project):
 
-- **checkout** (8): the customer app with a mocked Freighter provider and mocked
-  API routes. The five original specs cover a missing wallet, merchant details
-  and fee split, a normal connect/sign/submit sequence submitting one
-  transaction, a `FAILED` submission, and `/landing`; the three lazy specs cover
-  on-demand QR chunk loading with the loading fallback, the QR chunk failure
-  fallback leaving checkout usable, and wallet runtime loading only on connect.
-- **merchant** (5): the two original specs cover sign-in/API-backed data and a
-  rejected sign-in; lazy specs cover every tab rendering and retaining drafts,
-  data and errors across tab switches, a delayed chunk loading fallback, and a
-  failed chunk isolated by the panel error boundary.
-- **admin** (6): the two original specs cover sign-in/health/indexer failures
-  and refusing a non-operator account; lazy specs cover all tabs with retained
-  filter/form state and errors, a delayed chunk loading fallback, a failed chunk
-  boundary, and the intent signer panel loading lazily when an approval returns
-  a transaction.
+- **checkout** (5): the customer app with a mocked Freighter provider and mocked
+  API routes. A missing wallet is reported instead of paying, merchant details
+  and the fee split are shown before signing, a normal connect/sign/submit
+  sequence submits exactly one transaction and shows the confirmed hash with a
+  receipt and Explorer link, a `FAILED` submission surfaces an error without
+  marking the invoice paid, and `/landing` renders separately without replacing
+  checkout.
+- **merchant** (2): signs in, shows merchant status/fee/registry and API-backed
+  analytics, switches to the Payments tab and renders the payment row; a rejected
+  sign-in shows an error instead of an empty dashboard.
+- **admin** (2): signs in, shows health and indexer failure counts; a `USER`
+  account is refused operator access.
+- **a11y** (5): axe checks (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, failing
+  on serious/critical with no allowlist) plus keyboard-only and touch-target
+  tests for checkout, the merchant and admin dashboards (all tabs), the mobile
+  PWA and the extension popup. See [ACCESSIBILITY.md](ACCESSIBILITY.md) for the
+  covered states, contrast audit and manual screen-reader checklist.
 
-Measured 2026-12-16: 19 passed (37 s with the cached production build,
-Playwright 1.65 and cached Chromium). Bundle sizes and budget checks are documented in
-[FRONTEND_PERFORMANCE.md](FRONTEND_PERFORMANCE.md); each app's `pnpm build` fails
-on a budget regression. The CI `browser` job runs the same suite. These tests
-exercise the UI and wallet adapter contract; they do not load the real Freighter
-extension or submit to Testnet.
+Measured 2026-12-16: 14 passed (2.2 min, Playwright 1.65 with the cached
+Chromium build). The CI `browser` job runs the same suite. These tests exercise
+the UI and wallet adapter contract; they do not load the real Freighter
+extension or submit to Testnet. Real screen-reader (VoiceOver/NVDA) smoke tests
+are still manual and have not been run in this environment.
 
 ### Full-stack browser E2E
 
