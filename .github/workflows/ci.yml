@@ -145,6 +145,62 @@ jobs:
       - name: Checkout wallet flow (mocked wallet + API)
         run: pnpm test:browser
 
+  browser-fullstack:
+    name: Full-stack browser E2E
+    runs-on: ubuntu-latest
+    needs: [javascript]
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+        env:
+          POSTGRES_USER: wpay
+          POSTGRES_PASSWORD: wpay
+          POSTGRES_DB: wpay
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U wpay" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://wpay:wpay@localhost:5432/wpay?schema=public
+      REDIS_URL: redis://localhost:6379
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prisma generate and migrate
+        run: |
+          pnpm db:generate
+          pnpm --filter @wpay/database migrate
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Full-stack browser suite
+        timeout-minutes: 18
+        run: pnpm test:browser:fullstack
+      - name: Upload traces and service logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5a0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fullstack-browser-artifacts
+          path: |
+            test-results/
+            .logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
   docker:
     name: Container build
     runs-on: ubuntu-latest
