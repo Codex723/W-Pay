@@ -78,10 +78,11 @@ pnpm db:migrate     # prisma migrate deploy
 
 Run migrations before rolling pods. Take a backup first; a failed migration is
 not automatically reversible. Seed only the first time. The repository currently
-has 8 migrations; `0008_settlement_automation` adds settlement batch/entry
-columns and indexes. The hosted Vercel/Neon deployment was last migrated at 7,
-so run `pnpm db:migrate` against Neon before deploying the API code that uses
-those columns.
+has 9 migrations: `0008_settlement_automation` adds settlement batch/entry
+columns and indexes, and `0009_payment_links` adds payment links plus the
+nullable `Invoice.paymentLinkId` link. Both are additive. The hosted Vercel/Neon
+deployment was last migrated at 7, so `0008` and `0009` are pending; run
+`pnpm db:migrate` against Neon before deploying the API code that uses them.
 
 Migration 0008 was validated locally on 2026-11-22 against PostgreSQL 16 through
 the real Prisma runner: migrations 0001–0007 were deployed, representative
@@ -103,9 +104,10 @@ authorization that are not available in this workspace:
 DATABASE_URL='postgresql://<owner>@<neon-host>/<db>?sslmode=require' pnpm db:migrate
 ```
 
-Then confirm 8 applied migrations and redeploy the API before calling any
-settlement-automation endpoint. Do not mark the hosted migration complete until
-that command succeeds and the deployed API reports the new routes.
+Then confirm 9 applied migrations and redeploy the API before calling any
+settlement-automation or payment-link/asset endpoint. Do not mark the hosted
+migration complete until that command succeeds and the deployed API stops
+returning `404` for the new routes.
 
 `DATABASE_URL=... pnpm db:backup` writes a custom-format dump, validates its
 archive TOC when `pg_restore` is installed (otherwise warns), and writes a
@@ -288,11 +290,11 @@ stored cursors, then runs settlement automation in the configured mode
 (`off` by default). All operations are idempotent, so overlapping runs are safe.
 The repository secret is configured and a manual dispatch on 2026-11-13
 returned `ok:true` across all 16 contracts. The hosted function predates the
-settlement-automation code and migration 0008, so those steps only take effect
-after the owner redeploys and migrates. A re-check on 2026-11-30 confirmed the
-stale build: `GET /v1/admin/settlements/automation` and the reconciliation route
-return `404`, while `/v1/health` and `/v1/health/ready` remain `200` with 16/16
-contracts. Lag is minutes rather than the day
+settlement-automation code and migrations 0008/0009, so those steps only take
+effect after the owner redeploys and migrates. Re-checks on 2026-11-30 and
+2026-12-04 confirmed the stale build: `GET /v1/admin/settlements/automation`,
+`/v1/assets` and `/v1/payment-links/...` return `404`, while `/v1/health` and
+`/v1/health/ready` remain `200` with 16/16 contracts. Lag is minutes rather than the day
 a Vercel-only cron would leave; real-time behaviour still needs the
 Compose/Kubernetes workers. Health still reports
 `database: "up"` because it checks the connection, not worker liveness. Refund

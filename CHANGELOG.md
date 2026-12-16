@@ -1,0 +1,165 @@
+# Changelog
+
+All notable changes to W-Pay are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versioning and
+release records follow [docs/RELEASING.md](docs/RELEASING.md).
+
+## [Unreleased]
+
+No tagged releases exist yet: every workspace manifest is still at `0.1.0`, and
+no version has been published. The history below is backfilled from repository
+commits, migrations and dated verification records. Dates are commit dates in
+UTC; commit hashes identify the implementing change. Nothing here claims a
+hosted deployment, contract redeployment or audit that did not happen.
+
+### Added
+
+- **2026-12-04** — Payment links and a verified Stellar asset registry
+  (`53c5f19`). Added the `PaymentLink` model and `POST`/`GET`/`PATCH`
+  `/v1/payment-links` routes plus public lookup and atomic redemption
+  (`/v1/payment-links/public/:slug`), which issues a normal invoice. Added
+  `GET /v1/assets` with curated XLM/USDC metadata and unknown-token reporting,
+  merchant dashboard link management, checkout asset/fee disclosure, and SDK and
+  shared type updates. Tests cover link redemption and asset resolution.
+  **Breaking change:** none intended, but the new routes require updated API
+  code and database schema. **Required operator action:** apply migration
+  `0009_payment_links` before deploying the API; no contract change is required.
+- **2026-12-04** — Reproducible Testnet deployment checks (`1de479f`). Added
+  `pnpm verify:testnet` (read-only verification of every recorded contract's
+  on-chain WASM hash and upload/create transactions, with `--wasm-dir` to compare
+  a fresh build against the deployment record), a dated
+  `deployments/testnet-verification-2026-12-04.json` record, and TypeScript
+  money-invariant property tests.
+- **2026-12-04** — Checkout QR code and SEP-1 `stellar.toml` (`ce93ab3`). The
+  checkout renders a QR code for an open invoice URL and the web app serves
+  `/.well-known/stellar.toml` as `text/plain` with Testnet-only facts. Also
+  added the V2 gap analysis, internal security review, incident-response plan
+  and Mainnet release checklist documents.
+- **2026-11-30** — Contract test snapshots and OSV dependency review
+  (`55bf153`). Added additional Soroban boundary/authorization tests and
+  replaced the blocked dependency-review action with an OSV lockfile diff
+  workflow ([PR #6](https://github.com/Win-Pay/W-Pay/pull/6)).
+- **2026-11-23** — Real Freighter checkout harness and settlement metrics
+  (`9bd4e83`, `66d3fac`). Added a manual workflow and Playwright spec for a real
+  browser wallet, plus Prometheus metrics, Grafana dashboard and alert rules for
+  settlement/webhook/API state. The recorded checkout run is local Testnet
+  evidence, not a hosted or CI run.
+- **2026-11-22** — Settlement automation, indexer recovery and backup hardening
+  (`2cf1076`, `89aa100`). Added bounded automatic settlement (`off`, `prepare`,
+  `execute`) with atomic payment claims, refund-aware amounts, retry/backoff,
+  alerts, retry/reconciliation routes, migration `0008_settlement_automation`,
+  indexer checkpoint reset/bounded replay/consistency reporting, and encrypted,
+  checksummed backups with a full-table restore drill. **Required operator
+  action:** apply migration `0008_settlement_automation`, set any chosen
+  `SETTLEMENT_*` variables and, for `execute`, supply an operator key holding
+  the contract `Operator` role. The hosted API was not redeployed with this
+  change.
+- **2026-11-13** — Refresh-token families and durable indexer cursors
+  (`cbe3928`). Added migrations `0006_refresh_tokens` and
+  `0007_indexer_cursor`, hashed rotating refresh cookies with family revocation,
+  logout endpoints, single-use SEP-53 wallet challenges, fail-closed frontend
+  API configuration and durable indexer paging. **Required operator action:**
+  apply migrations `0006` and `0007`; configure the new session/CORS/cookie
+  variables in `docs/ENVIRONMENT.md`.
+- **2026-11-13** — Account lockout, serverless catch-up and nonce CSP
+  (`4de510e`, `eec64e1`, `4709c09`, `abb2428`). Added per-account failed-login
+  lockout (`429 ACCOUNT_LOCKED`), the cron-secret protected
+  `GET /v1/internal/maintenance` endpoint with Vercel/GitHub catch-up schedules,
+  per-request CSP nonces, and the refund approval retry endpoint. **Required
+  operator action:** set `CRON_SECRET` in both Vercel and GitHub to enable
+  catch-up; the endpoint is hidden (`404`) when unset.
+- **2026-11-12** — Initial W-Pay platform baseline (`0b3568c`, `70680b4`,
+  `52aa2ab`, `cf66924`). Added the monorepo applications (API, indexer,
+  checkout, merchant/admin dashboards, mobile PWA, extension), 16 Soroban
+  contracts, TypeScript SDK and shared packages, Prisma schema and migrations
+  `0001_init` through `0005_settlement_batches` (blockchain links, text event
+  index, indexer failures, settlement batches), webhook signing/SSRF guard,
+  Docker/Compose/Kubernetes/Helm manifests, CI/security workflows and docs. The
+  16 contracts were deployed to Stellar Testnet and recorded in
+  `deployments/testnet.json`.
+
+### Changed
+
+- **2026-12-04** — Deployment script now fails closed when an existing recorded
+  contract runs a different WASM hash, instead of skipping it. Redeploying a
+  changed contract requires a new `DEPLOYMENTS_FILE` record and updated
+  `CONTRACT_*_ID` values; the original `deployments/testnet.json` record is
+  preserved (`1de479f`). **Required operator action:** build from source and use
+  a dated deployment record for contract changes; see
+  [docs/RELEASING.md](docs/RELEASING.md).
+- **2026-11-30** — Refund, verification, availability and frontend fixes
+  (`d59913e`). Contract semantics changed: refunds are capped at merchant net
+  proceeds (not gross amount), `PaymentRouter` sets `REFUNDED` only when
+  cumulative refunds reach net, and `MerchantRegistry` emits `approve` on
+  reactivation. The API now parses RPC `createdAt` epoch strings for ledger-time
+  expiry, tightens invoice/payment/refund scoping, degrades the Redis limiter
+  instead of hanging, scopes indexer duplicate detection to the event key, and
+  the checkout captures the transaction hash before submission so retries only
+  re-confirm. Added `NEXT_PUBLIC_CHECKOUT_URL` and `VITE_CHECKOUT_URL`.
+  **Breaking change (on-chain): yes — refund cap and status semantics.**
+  **Required operator action:** rebuild and redeploy/upgrade `PaymentRouter`,
+  `RefundManager` and `MerchantRegistry`; the deployed Testnet WASM predates
+  these fixes as recorded in
+  [docs/TESTNET_VERIFICATION.md](docs/TESTNET_VERIFICATION.md).
+- **2026-11-20** — Merchant scoping, settlement docs and dashboard verification
+  (`9f0fd10`). Tightened merchant-scoped API access and refreshed dashboard
+  tests and settlement documentation.
+- **2026-11-13** — Hosted stack and frontend integration (`cbe3928`,
+  `d12e60a`, `407fd22`, `d7f550f`). Wired checkout, merchant and admin apps to
+  the shared session client; added Vercel serverless packaging and build
+  pipeline, production Compose/Caddy stack, origin checks, stricter production
+  configuration validation and webhook delivery hardening. The hosted database
+  was left at the seven migrations that existed at that deployment.
+- **2026-11-12** — Testnet deployment verification and confirmation hardening
+  (`52aa2ab`, `cf66924`). Invoice/payment confirmation began verifying the
+  contract invocation, memo, token, payer, amount and emitted event instead of
+  trusting a supplied hash; added readiness probes, indexer dead letters,
+  settlement batches and browser tests.
+
+### Fixed
+
+- **2026-12-04** — Restored the missing Prisma `migration_lock.toml`, corrected
+  stale migration/test/deployment counts in repository docs, and added money
+  helper invariant tests (`1de479f`).
+- **2026-11-30** — Fixed refund caps and status reporting, merchant
+  reactivation events, ledger-time expiry parsing, authorization/scoping holes,
+  indexer checkpoints advancing on unrelated conflicts, rate-limiter hangs, and
+  checkout recovery UI defects (`d59913e`).
+- **2026-11-23** — Normalized PostgreSQL URLs in backup/restore scripts so
+  Prisma-only parameters such as `?schema=public` are stripped before
+  `pg_dump`/`pg_restore`/`psql` while TLS and encoded credentials are preserved
+  (`5b3e704`). Also fixed workflow validation and the audit-only cache failure
+  (`945d696`).
+- **2026-11-22** — Fixed the Soroban clippy gate (`575012f`).
+- **2026-11-13** — Fixed API error mapping (`401`/`403`/`404`/`413`/`502` and
+  body-parser failures), JWT algorithm confusion, production session/cookie
+  handling, login lockout, webhook delivery edge cases and hosted cron failures
+  (`370b4fd`, `753e563`, `d12e60a`, `4de510e`, `7e8caf6`, `3fafefc`).
+
+### Security
+
+- **2026-12-16** — Updated `serde_json` from `1.0.154` to `1.0.157` in the
+  contracts lockfile (`da4bfff`), added `CODEOWNERS` (`303b677`) and added a
+  `pull_request_target` PR safety check that inspects changed files and flags
+  risky automation, scripts, secrets or obfuscated content (`2990335`,
+  `ec23524`).
+- **2026-11-30** — Pinned GitHub Actions to commit SHAs, replaced the blocked
+  dependency-review action with OSV lockfile scanning, triaged Rust advisories
+  `RUSTSEC-2026-0387` and `RUSTSEC-2026-0620` with explicit CI ignores and
+  documentation in [docs/AUDIT.md](docs/AUDIT.md), and hardened dependency
+  update policy (`43349d1`, `ebfbb86`, `70bacfe`, `55bf153`).
+- **2026-11-13** — Hardened API error mapping and pinned JWT verification
+  algorithms (`370b4fd`); added per-account login lockout, per-request CSP
+  nonces, strict production secrets/config validation and fail-closed webhook
+  target checks (`d12e60a`, `4de510e`).
+- **2026-11-12** — Added webhook SSRF protection, HMAC-signed deliveries,
+  authorization tests for contract entry points and security workflows
+  (`52aa2ab`, `cf66924`).
+
+### Deprecated
+
+- No deprecations have been announced in the unreleased history.
+
+### Removed
+
+- No removals have been announced in the unreleased history.

@@ -145,7 +145,7 @@ payment; QR is scanned; no dead-end state is found.
 | --- | --- | --- |
 | REST API, Swagger, typed SDK, API keys, idempotency, rate limits | DONE | 17 SDK tests; API tests |
 | Developer portal / sandbox walkthrough | NOT STARTED | Swagger only |
-| Error catalogue and public changelog | PARTIAL | Scattered docs |
+| Error catalogue and public changelog | PARTIAL | `CHANGELOG.md` and `docs/RELEASING.md` added; error catalogue still pending |
 | Route naming parity with the brief | NOT APPLICABLE | Existing `/v1/payments` covers payment intents; do not duplicate |
 
 **Acceptance:** a new developer can create a key, a payment link and a test

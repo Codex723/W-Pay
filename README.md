@@ -430,9 +430,11 @@ Do not open public issues for vulnerabilities.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md),
 [docs/CONTRIBUTOR_ISSUES.md](docs/CONTRIBUTOR_ISSUES.md) for scoped tasks, and
-[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Run
-`pnpm typecheck && pnpm test && pnpm contracts:test && pnpm lint` before opening
-a pull request.
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Notable changes are recorded in
+[CHANGELOG.md](CHANGELOG.md); versioning, release records and migration/contract
+compatibility rules are in [docs/RELEASING.md](docs/RELEASING.md). Run
+`pnpm typecheck && pnpm test && pnpm contracts:test && pnpm lint && pnpm docs:links`
+before opening a pull request.
 
 ## Licence
 
