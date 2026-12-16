@@ -252,12 +252,13 @@ type RefundRow = {
   decidedAt: Date | null;
 };
 
-function toRefund(row: RefundRow): RefundRecord {
+function toRefund(row: RefundRow, token: string): RefundRecord {
   return {
     id: row.id,
     paymentId: row.paymentId,
     merchantId: row.merchantId,
     payerAddress: row.payerAddress,
+    token,
     amount: row.amount.toString(),
     reason: row.reason,
     status: row.status as RefundRecord["status"],
@@ -305,7 +306,7 @@ export class RefundsService {
       paymentId: payment.id,
       amount: input.amount,
     });
-    return toRefund(row);
+    return toRefund(row, payment.token);
   }
 
   async list(
@@ -326,11 +327,12 @@ export class RefundsService {
                 : { ownerUserId: user.id },
             }),
       },
+      include: { payment: { select: { token: true } } },
       orderBy: { createdAt: "desc" },
       take: limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
-    const items = rows.slice(0, limit).map(toRefund);
+    const items = rows.slice(0, limit).map((row) => toRefund(row, row.payment.token));
     return { items, nextCursor: rows.length > limit ? encodeCursor(items[items.length - 1]!.id) : null };
   }
 
@@ -398,7 +400,7 @@ export class RefundsService {
       paymentId: row.paymentId,
       amount: row.amount.toString(),
     });
-    return { refund: toRefund(updated), transaction };
+    return { refund: toRefund(updated, row.payment.token), transaction };
   }
 
   /**
@@ -412,7 +414,7 @@ export class RefundsService {
   ): Promise<{ refund: RefundRecord; transaction: TransactionIntent }> {
     const row = await this.prisma.refund.findUnique({
       where: { id },
-      include: { merchant: true },
+      include: { merchant: true, payment: { select: { token: true } } },
     });
     if (!row) throw new NotFoundException("refund not found");
     if (row.status !== "APPROVED") {
@@ -437,7 +439,7 @@ export class RefundsService {
     await this.audit.record(user, "refund.approve_intent", "Refund", id, {
       contractRefundId: row.contractRefundId.toString(),
     });
-    return { refund: toRefund(row), transaction };
+    return { refund: toRefund(row, row.payment.token), transaction };
   }
 
   private assertSettlementApprover(user: AuthUser, settlementAddress: string): void {
@@ -457,7 +459,7 @@ export class RefundsService {
   async reject(user: AuthUser, id: string, reason: string): Promise<RefundRecord> {
     const row = await this.prisma.refund.findUnique({
       where: { id },
-      include: { merchant: true },
+      include: { merchant: true, payment: { select: { token: true } } },
     });
     if (!row) throw new NotFoundException("refund not found");
     if (row.status !== "PENDING") throw new ConflictException("refund is already decided");
@@ -467,7 +469,7 @@ export class RefundsService {
       data: { status: "REJECTED", decidedAt: new Date(), reason: `${row.reason} (rejected: ${reason})` },
     });
     await this.audit.record(user, "refund.rejected", "Refund", id, { reason });
-    return toRefund(updated);
+    return toRefund(updated, row.payment.token);
   }
 }
 

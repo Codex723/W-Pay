@@ -16,6 +16,19 @@ const openInvoice = {
   fee: "250000",
   net: "9750000",
   token: "native",
+  asset: {
+    network: "testnet",
+    token: "native",
+    code: "XLM",
+    issuer: null,
+    contractId: null,
+    type: "native",
+    decimals: 7,
+    verified: true,
+    riskLevel: "low",
+    trustlineRequired: false,
+    label: "Stellar Lumens",
+  },
   amount: "10000000",
   memo: "playwright",
   status: "OPEN",
@@ -29,10 +42,14 @@ const openInvoice = {
   createdAt: new Date().toISOString(),
 };
 
-async function mockApi(page: Page, submitStatus: "SUCCESS" | "FAILED" = "SUCCESS") {
+async function mockApi(
+  page: Page,
+  submitStatus: "SUCCESS" | "FAILED" = "SUCCESS",
+  invoice: Record<string, unknown> = openInvoice,
+) {
   let submissions = 0;
   await page.route(`${API}/v1/invoices/public/${INVOICE_NUMBER}`, (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(openInvoice) }),
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(invoice) }),
   );
   await page.route(`${API}/v1/invoices/public/${INVOICE_NUMBER}/intent`, (route) =>
     route.fulfill({
@@ -59,7 +76,7 @@ async function mockApi(page: Page, submitStatus: "SUCCESS" | "FAILED" = "SUCCESS
     route.fulfill({
       status: 201,
       contentType: "application/json",
-      body: JSON.stringify({ ...openInvoice, status: "PAID", paidAt: new Date().toISOString(), txHash: TX_HASH }),
+      body: JSON.stringify({ ...invoice, status: "PAID", paidAt: new Date().toISOString(), txHash: TX_HASH }),
     }),
   );
   return { submissions: () => submissions };
@@ -82,9 +99,41 @@ test("shows merchant details and the fee split before paying", async ({ page }) 
   await page.getByLabel("Invoice number").fill(INVOICE_NUMBER);
   await page.getByRole("button", { name: "Find invoice" }).click();
   await expect(page.getByText("Playwright Merchant")).toBeVisible();
+  await expect(page.getByText("XLM", { exact: true })).toBeVisible();
+  await expect(page.getByText("Verified", { exact: true })).toBeVisible();
   await expect(page.getByText(/Platform fee \(2\.50%\)/)).toBeVisible();
   await expect(page.getByText("Merchant receives")).toBeVisible();
   await expect(page.getByText("0.975")).toBeVisible();
+});
+
+test("shows asset decimals and an explicit warning for unknown tokens", async ({ page }) => {
+  const contract = "CUNKNOWNCHECKOUTTOKEN1234567890ABCDEF";
+  await mockApi(page, "SUCCESS", {
+    ...openInvoice,
+    token: contract,
+    amount: "1234567",
+    fee: "30864",
+    net: "1203703",
+    asset: {
+      network: "testnet",
+      token: contract,
+      code: null,
+      issuer: null,
+      contractId: contract,
+      type: null,
+      decimals: 7,
+      verified: false,
+      riskLevel: "high",
+      trustlineRequired: true,
+      label: "Unverified asset",
+    },
+  });
+  await page.goto("/");
+  await page.getByLabel("Invoice number").fill(INVOICE_NUMBER);
+  await page.getByRole("button", { name: "Find invoice" }).click();
+  await expect(page.getByText("Unverified asset", { exact: true })).toBeVisible();
+  await expect(page.getByText("0.1234567", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("XLM", { exact: true })).toHaveCount(0);
 });
 
 test("connects, signs, submits once and shows the confirmed transaction", async ({ page }) => {
