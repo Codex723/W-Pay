@@ -1,21 +1,26 @@
 {
-  "name": "W-Pay Mobile",
+  "id": "/",
+  "name": "W-Pay Mobile Invoice Lookup",
   "short_name": "W-Pay",
-  "description": "Pay Stellar invoices from your wallet.",
+  "description": "Read-only W-Pay invoice lookup. Open the browser checkout to pay a Stellar invoice with your wallet.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0b1020",
   "theme_color": "#0b1020",
   "orientation": "portrait",
+  "categories": ["finance", "business"],
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     {
       "src": "/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     },
-    { "src": "/wpay-icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "/wpay-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }
