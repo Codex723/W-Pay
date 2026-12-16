@@ -119,6 +119,29 @@ export interface WebhookDeliveryRecord {
   deliveredAt: string | null;
 }
 
+export interface AdminMerchantRecord {
+  id: string;
+  name: string;
+  ownerAddress: string;
+  settlementAddress: string;
+  status: string;
+  feeBps: number;
+  registryId: string | null;
+  createdAt: string;
+}
+
+export interface AuditLogRecord {
+  id: string;
+  actorId: string | null;
+  actorAddress: string | null;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  metadata: unknown;
+  ip: string | null;
+  createdAt: string;
+}
+
 export interface HealthStatus {
   status: "ok" | "degraded";
   uptimeSeconds: number;
@@ -308,8 +331,14 @@ export class WPayApi {
         "/v1/subscriptions/plans",
         input,
       ),
-    listPlans: (merchantId: string) =>
-      this.http.requestPage<SubscriptionPlanRecord>("/v1/subscriptions/plans", { merchantId }),
+    listPlans: (
+      merchantId: string,
+      query: { limit?: number; cursor?: string } = {},
+    ) =>
+      this.http.requestPage<SubscriptionPlanRecord>("/v1/subscriptions/plans", {
+        merchantId,
+        ...query,
+      }),
     subscribe: (input: SubscribeInput) =>
       this.http.request<{ subscription: SubscriptionRecord; transaction: TransactionIntent | null }>(
         "POST",
@@ -354,6 +383,18 @@ export class WPayApi {
       this.http.request<ApiKeyRecord>("POST", "/v1/api-keys", input),
     list: () => this.http.requestPage<ApiKeyRecord>("/v1/api-keys"),
     revoke: (id: string) => this.http.request<void>("DELETE", `/v1/api-keys/${id}`),
+  };
+
+  admin = {
+    merchants: {
+      list: (query: { status?: string; limit?: number; cursor?: string } = {}) =>
+        this.http.requestPage<AdminMerchantRecord>("/v1/admin/merchants", query),
+    },
+    auditLogs: {
+      list: (
+        query: { action?: string; entity?: string; limit?: number; cursor?: string } = {},
+      ) => this.http.requestPage<AuditLogRecord>("/v1/admin/audit-logs", query),
+    },
   };
 
   analytics = {

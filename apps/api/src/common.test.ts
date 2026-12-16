@@ -6,10 +6,12 @@ import {
   canAccessMerchant,
   generateApiKey,
   hashApiKey,
+  pageCursor,
   serializeBigInts,
   ZodPipe,
   type AuthUser,
 } from "./common";
+import { encodeCursor } from "@wpay/shared";
 
 function user(overrides: Partial<AuthUser> = {}): AuthUser {
   return {
@@ -94,5 +96,30 @@ describe("serializeBigInts", () => {
     const serialized = serializeBigInts(value);
     expect(serialized).toEqual({ amount: "42", nested: { fee: "1" }, list: ["3"] });
     expect(() => JSON.stringify(serialized)).not.toThrow();
+  });
+});
+
+describe("pageCursor", () => {
+  it("decodes opaque cursors into a Prisma cursor clause", () => {
+    expect(pageCursor(encodeCursor("pay_123"))).toEqual({
+      cursor: { id: "pay_123" },
+      skip: 1,
+    });
+    expect(pageCursor(undefined)).toBeNull();
+  });
+
+  it("rejects malformed cursors with a validation error instead of crashing", () => {
+    try {
+      pageCursor("not-base64!");
+      throw new Error("expected pageCursor to throw");
+    } catch (error) {
+      expect(error).toBeInstanceOf(BadRequestException);
+      const response = (error as BadRequestException).getResponse() as {
+        code: string;
+        message: string;
+      };
+      expect(response.code).toBe("VALIDATION_FAILED");
+      expect(response.message).toBe("invalid cursor");
+    }
   });
 });
