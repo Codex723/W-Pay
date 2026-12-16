@@ -33,6 +33,7 @@ import {
   Select,
   Spinner,
   Stat,
+  Tabs,
   statusTone,
 } from "@wpay/ui";
 import {
@@ -57,6 +58,17 @@ type Tab =
   | "settlements"
   | "subscriptions"
   | "developers";
+
+const MERCHANT_TABS: Array<{ id: Tab; label: string }> = [
+  { id: "overview", label: "Overview" },
+  { id: "payments", label: "Payments" },
+  { id: "invoices", label: "Invoices" },
+  { id: "links", label: "Links" },
+  { id: "refunds", label: "Refunds" },
+  { id: "settlements", label: "Settlements" },
+  { id: "subscriptions", label: "Subscriptions" },
+  { id: "developers", label: "Developers" },
+];
 
 function checkoutBase(): string {
   const configured = process.env.NEXT_PUBLIC_CHECKOUT_URL?.replace(/\/+$/, "");
@@ -186,7 +198,11 @@ export default function MerchantDashboard(): React.ReactElement {
         {error ? <Alert tone="error">{error}</Alert> : null}
 
         {!loaded ? (
-          <Card title="Loading merchant account…">Contacting the W-Pay API.</Card>
+          <Card title="Loading merchant account…">
+            <p className="wp-muted" role="status">
+              Contacting the W-Pay API.
+            </p>
+          </Card>
         ) : merchant ? (
           <>
             <div className="wp-row" style={{ margin: "8px 0 20px" }}>
@@ -289,7 +305,8 @@ function Login({ session }: { session: ReturnType<typeof useSession> }): React.R
   }
 
   return (
-    <div className="dash-login">
+    <main className="dash-login">
+      <h1 className="wp-sr-only">Merchant sign in</h1>
       <div style={{ marginBottom: 20 }}>
         <Brand />
       </div>
@@ -298,10 +315,9 @@ function Login({ session }: { session: ReturnType<typeof useSession> }): React.R
           <Field label="Email">
             <Input value={email} onChange={setEmail} type="email" required />
           </Field>
-          <Field label="Password">
+          <Field label="Password" error={error ?? undefined}>
             <Input value={password} onChange={setPassword} type="password" required />
           </Field>
-          {error ? <Alert tone="error">{error}</Alert> : null}
           <Button type="submit" loading={busy}>
             Sign in
           </Button>
@@ -310,7 +326,7 @@ function Login({ session }: { session: ReturnType<typeof useSession> }): React.R
           <WalletSignIn session={session} label="Sign in with a Stellar wallet instead" />
         </div>
       </Card>
-    </div>
+    </main>
   );
 }
 
@@ -450,7 +466,15 @@ function Overview({ api, merchantId }: { api: WPayApi; merchantId: string }): Re
   }, [api, merchantId]);
 
   if (error) return <Alert tone="error">{error}</Alert>;
-  if (!data) return <Card title="Loading analytics…">Fetching the last 30 days.</Card>;
+  if (!data) {
+    return (
+      <Card title="Loading analytics…">
+        <p className="wp-muted" role="status">
+          Fetching the last 30 days.
+        </p>
+      </Card>
+    );
+  }
 
   return (
     <div className="wp-stack">
@@ -471,11 +495,12 @@ function Overview({ api, merchantId }: { api: WPayApi; merchantId: string }): Re
           <EmptyState title="No settled payments yet" />
         ) : (
           <table className="wp-table">
+  <caption className="wp-sr-only">Daily volume ({data.daily.length} rows)</caption>
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Volume</th>
-                <th>Payments</th>
+                <th scope="col">Date</th>
+                <th scope="col">Volume</th>
+                <th scope="col">Payments</th>
               </tr>
             </thead>
             <tbody>
@@ -515,6 +540,7 @@ function Payments({
         <EmptyState title="No payments yet" description="Payments appear here as soon as they are created." />
       ) : (
         <table className="wp-table">
+  <caption className="wp-sr-only">Payments ({items.length} rows)</caption>
           <thead>
             <tr>
               <th>Created</th>
@@ -671,6 +697,7 @@ function Invoices({
           <EmptyState title="No invoices yet" />
         ) : (
           <table className="wp-table">
+  <caption className="wp-sr-only">Invoices ({items.length} rows)</caption>
             <thead>
               <tr>
                 <th>Number</th>
@@ -860,6 +887,7 @@ function PaymentLinks({
           <EmptyState title="No payment links yet" />
         ) : (
           <table className="wp-table">
+  <caption className="wp-sr-only">Payment links ({items.length} rows)</caption>
             <thead>
               <tr>
                 <th>Link</th>
@@ -1093,6 +1121,7 @@ function Refunds({
         <EmptyState title="No refund requests" />
       ) : (
         <table className="wp-table">
+  <caption className="wp-sr-only">Refund requests ({items.length} rows)</caption>
           <thead>
             <tr>
               <th>Amount</th>
@@ -1196,6 +1225,7 @@ function Settlements({
         />
       ) : (
         <table className="wp-table">
+  <caption className="wp-sr-only">Settlement batches ({items.length} rows)</caption>
           <thead>
             <tr>
               <th>Asset</th>
@@ -1373,6 +1403,7 @@ function Subscriptions({
           <EmptyState title="No plans yet" />
         ) : (
           <table className="wp-table">
+  <caption className="wp-sr-only">Subscription plans ({plans.length} rows)</caption>
             <thead>
               <tr>
                 <th>Amount</th>
@@ -1427,6 +1458,7 @@ function Subscriptions({
           <EmptyState title="No subscribers yet" />
         ) : (
           <table className="wp-table">
+  <caption className="wp-sr-only">Subscriptions ({subscriptions.length} rows)</caption>
             <thead>
               <tr>
                 <th>Subscriber</th>
@@ -1586,12 +1618,13 @@ function Developers({
             <EmptyState title="No webhook endpoints" />
           ) : (
             <table className="wp-table">
+  <caption className="wp-sr-only">Webhook endpoints ({endpoints.length} rows)</caption>
               <thead>
                 <tr>
-                  <th>URL</th>
-                  <th>Events</th>
-                  <th>Active</th>
-                  <th />
+                  <th scope="col">URL</th>
+                  <th scope="col">Events</th>
+                  <th scope="col">Active</th>
+                  <th scope="col"><span className="wp-sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -1641,12 +1674,13 @@ function Developers({
             <EmptyState title="No active API keys" />
           ) : (
             <table className="wp-table">
+  <caption className="wp-sr-only">API keys ({keys.length} rows)</caption>
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Prefix</th>
-                  <th>Last used</th>
-                  <th />
+                  <th scope="col">Name</th>
+                  <th scope="col">Prefix</th>
+                  <th scope="col">Last used</th>
+                  <th scope="col"><span className="wp-sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>

@@ -524,6 +524,7 @@ export default function CheckoutPage(): React.ReactElement {
 
   return (
     <main className="wp-container checkout-shell">
+      <h1 className="wp-sr-only">W-Pay checkout</h1>
       <div className="checkout-brand">
         <Brand />
         <div className="wp-row">

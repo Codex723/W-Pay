@@ -100,6 +100,7 @@ async function lookup() {
     return;
   }
   lookupButton.disabled = true;
+  lookupButton.setAttribute("aria-busy", "true");
   render(message("Looking up…", "muted"));
   try {
     await ensureHostPermission(resolvedApi.url, chrome.permissions);
@@ -171,6 +172,7 @@ async function lookup() {
 
     if (view.status === "OPEN") {
       const copy = document.createElement("button");
+      copy.type = "button";
       copy.className = "secondary";
       copy.textContent = "Copy checkout link";
       const copyStatus = document.createElement("div");
@@ -217,6 +219,7 @@ async function lookup() {
     render(message(detail, "error"));
   } finally {
     lookupButton.disabled = false;
+    lookupButton.removeAttribute("aria-busy");
   }
 }
 
