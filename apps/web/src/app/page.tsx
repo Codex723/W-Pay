@@ -3,42 +3,33 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import type { AssetRecord, PublicInvoiceRecord, PublicPaymentLinkRecord } from "@wpay/types";
+import type { PublicInvoiceRecord, PublicPaymentLinkRecord } from "@wpay/types";
 import { transactionHashFromXdr } from "@wpay/sdk";
-import { Alert, Badge, Brand, Button, Card, Field, Input, statusTone } from "@wpay/ui";
+import {
+  Alert,
+  AssetSummary,
+  Badge,
+  Brand,
+  Button,
+  Card,
+  Field,
+  Input,
+  shortAddress,
+  statusTone,
+} from "@wpay/ui";
 import {
   assertFreighterNetwork,
   connectFreighter,
-  formatAmount,
+  formatAssetAmount,
   useSession,
   type FreighterLike,
 } from "@wpay/hooks";
-
-function shortAddress(address: string): string {
-  return `${address.slice(0, 8)}…${address.slice(-6)}`;
-}
-
-function assetLabel(token: string): string {
-  return token === "native" ? "XLM" : shortAddress(token);
-}
-
-/** Asset code, issuer and network — never a ticker inferred from a contract id. */
-function AssetSummary({ asset }: { asset: AssetRecord }): React.ReactElement {
-  if (!asset.code) {
-    return (
-      <span>
-        Unverified asset · {shortAddress(asset.token)} · {asset.network}
-      </span>
-    );
-  }
-  return (
-    <span>
-      {asset.code}
-      {asset.issuer ? ` · issuer ${shortAddress(asset.issuer)}` : " · native"} · {asset.network}
-      {asset.verified ? "" : " · unverified"}
-    </span>
-  );
-}
+import {
+  clearPendingCheckout,
+  normalizeInvoiceNumber,
+  readPendingCheckout,
+  savePendingCheckout,
+} from "../lib/checkout-recovery";
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
@@ -86,6 +77,9 @@ function CheckoutQr({ number }: { number: string }): React.ReactElement | null {
 
 type Phase = "idle" | "signing" | "submitting" | "confirming" | "confirmed";
 
+const POLL_BASE_MS = 2_000;
+const POLL_MAX_MS = 15_000;
+
 export default function CheckoutPage(): React.ReactElement {
   const session = useSession();
   const { api } = session;
@@ -101,6 +95,23 @@ export default function CheckoutPage(): React.ReactElement {
   const [txHash, setTxHash] = useState<string | null>(null);
   const [ledger, setLedger] = useState<number | null>(null);
 
+  const mounted = useRef(true);
+  const invoiceRef = useRef<PublicInvoiceRecord | null>(null);
+  const txHashRef = useRef<string | null>(null);
+  const phaseRef = useRef<Phase>("idle");
+  const pollInFlight = useRef(false);
+  const confirmInFlight = useRef(false);
+  invoiceRef.current = invoice;
+  txHashRef.current = txHash;
+  phaseRef.current = phase;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const expired = useMemo(
     () =>
       Boolean(invoice && invoice.status === "OPEN" && new Date(invoice.dueAt).getTime() < Date.now()),
@@ -110,6 +121,41 @@ export default function CheckoutPage(): React.ReactElement {
   const awaitingConfirm = Boolean(txHash) && phase === "confirming";
   const explorer = txHash ? explorerUrl(txHash, networkPassphrase) : null;
 
+  function finishConfirmed(confirmed: InvoiceRecord, fallbackHash: string): void {
+    const confirmedHash = confirmed.txHash ?? fallbackHash;
+    const invoiceNumber = invoiceRef.current?.number ?? confirmed.number;
+    setInvoice((current) =>
+      current ? { ...current, ...confirmed, txHash: confirmedHash } : current,
+    );
+    setTxHash(confirmedHash);
+    setPhase("confirmed");
+    setError(null);
+    clearPendingCheckout(invoiceNumber);
+  }
+
+  /** Applies a public invoice snapshot. Returns true when the invoice is terminal. */
+  function applyInvoiceStatus(latest: PublicInvoiceRecord): boolean {
+    setInvoice(latest);
+    if (latest.status === "PAID") {
+      setTxHash(latest.txHash ?? txHashRef.current);
+      setPhase("confirmed");
+      setError(null);
+      clearPendingCheckout(latest.number);
+      return true;
+    }
+    if (latest.status === "CANCELLED" || latest.status === "EXPIRED") {
+      clearPendingCheckout(latest.number);
+      setTxHash(null);
+      setLedger(null);
+      setPhase("idle");
+      return true;
+    }
+    if (latest.txHash && latest.txHash !== txHashRef.current) {
+      setTxHash(latest.txHash);
+    }
+    return false;
+  }
+
   async function lookupNumber(value: string): Promise<void> {
     setError(null);
     setTxHash(null);
@@ -118,14 +164,29 @@ export default function CheckoutPage(): React.ReactElement {
     setInvoice(null);
     setBusy(true);
     try {
-      const found = await api.invoices.public(value.trim().toUpperCase());
+      const found = await api.invoices.public(normalizeInvoiceNumber(value));
+      if (!mounted.current) return;
       setInvoice(found);
-      if (found.txHash) setTxHash(found.txHash);
-      if (found.paidAt) setPhase("confirmed");
+      if (found.status === "PAID") {
+        clearPendingCheckout(found.number);
+        if (found.txHash) setTxHash(found.txHash);
+        setPhase("confirmed");
+      } else if (found.status === "CANCELLED" || found.status === "EXPIRED") {
+        clearPendingCheckout(found.number);
+      } else {
+        const pending = readPendingCheckout(found.number);
+        const recoveredHash = pending?.txHash ?? found.txHash ?? null;
+        if (recoveredHash) {
+          setTxHash(recoveredHash);
+          setPhase("confirming");
+        }
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "invoice lookup failed");
+      if (mounted.current) {
+        setError(cause instanceof Error ? cause.message : "invoice lookup failed");
+      }
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -200,26 +261,86 @@ export default function CheckoutPage(): React.ReactElement {
   function disconnect(): void {
     walletProvider.current = null;
     setWallet(null);
-    setPhase("idle");
+    setPhase((current) => (current === "confirming" ? current : "idle"));
     setError(null);
   }
 
   async function confirmExisting(hash: string): Promise<void> {
-    if (!invoice) return;
+    const current = invoiceRef.current;
+    if (!current || confirmInFlight.current) return;
+    confirmInFlight.current = true;
     setBusy(true);
     setError(null);
     setPhase("confirming");
     try {
-      const confirmed = await api.invoices.confirmPayment(invoice.number, hash);
-      setInvoice({ ...invoice, ...confirmed });
-      if (confirmed.txHash) setTxHash(confirmed.txHash);
-      setPhase("confirmed");
+      const confirmed = await api.invoices.confirmPayment(current.number, hash);
+      if (!mounted.current) return;
+      finishConfirmed(confirmed, hash);
     } catch (cause) {
+      if (!mounted.current) return;
       // The transaction is already on chain; never ask for a second signature.
       setPhase("confirming");
       setError(cause instanceof Error ? cause.message : "confirmation failed");
     } finally {
-      setBusy(false);
+      confirmInFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function refreshStatus(): Promise<void> {
+    const current = invoiceRef.current;
+    if (!current || pollInFlight.current) return;
+    pollInFlight.current = true;
+    try {
+      let latest: PublicInvoiceRecord;
+      try {
+        latest = await api.invoices.public(current.number);
+      } catch {
+        return;
+      }
+      if (!mounted.current) return;
+      if (applyInvoiceStatus(latest)) return;
+      const hash = txHashRef.current;
+      if (latest.status === "OPEN" && phaseRef.current === "confirming" && hash) {
+        if (confirmInFlight.current) return;
+        confirmInFlight.current = true;
+        try {
+          const confirmed = await api.invoices.confirmPayment(latest.number, hash);
+          if (mounted.current) finishConfirmed(confirmed, hash);
+        } catch {
+          // Stay in confirming: the network may not have surfaced the tx yet.
+        } finally {
+          confirmInFlight.current = false;
+        }
+      }
+    } finally {
+      pollInFlight.current = false;
+    }
+  }
+
+  async function checkStatus(): Promise<void> {
+    const current = invoiceRef.current;
+    if (!current) return;
+    setBusy(true);
+    setError(null);
+    try {
+      let latest: PublicInvoiceRecord;
+      try {
+        latest = await api.invoices.public(current.number);
+      } catch (cause) {
+        if (mounted.current) {
+          setError(cause instanceof Error ? cause.message : "status check failed");
+        }
+        return;
+      }
+      if (!mounted.current) return;
+      if (applyInvoiceStatus(latest)) return;
+      const hash = txHashRef.current;
+      if (latest.status === "OPEN" && phaseRef.current === "confirming" && hash) {
+        await confirmExisting(hash);
+      }
+    } finally {
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -238,6 +359,7 @@ export default function CheckoutPage(): React.ReactElement {
     setTxHash(null);
     setLedger(null);
     let signedHash: string | null = null;
+    let signedAt: number | null = null;
     try {
       let walletApi = walletProvider.current;
       let payer = wallet;
@@ -261,7 +383,9 @@ export default function CheckoutPage(): React.ReactElement {
       // Derive the hash before submitting: if the submit response is lost but
       // the transaction landed, confirmation can still target the real tx.
       signedHash = transactionHashFromXdr(signed.signedTxXdr, intent.networkPassphrase);
+      signedAt = Date.now();
       setTxHash(signedHash);
+      savePendingCheckout(invoice.number, signedHash, signedAt);
 
       setPhase("submitting");
       let submitted: { hash: string; status: string; ledger?: number | null };
@@ -277,6 +401,11 @@ export default function CheckoutPage(): React.ReactElement {
           `submission status is unknown (${reason}); the signed transaction will be checked on chain`,
         );
       }
+      if (submitted.hash !== signedHash) {
+        signedHash = submitted.hash;
+        setTxHash(submitted.hash);
+        savePendingCheckout(invoice.number, submitted.hash, signedAt ?? Date.now());
+      }
       setTxHash(submitted.hash);
       setLedger(submitted.ledger ?? null);
       if (submitted.status === "FAILED") {
@@ -284,6 +413,7 @@ export default function CheckoutPage(): React.ReactElement {
         signedHash = null;
         setTxHash(null);
         setPhase("idle");
+        clearPendingCheckout(invoice.number);
         throw new Error(`transaction failed on chain (${submitted.hash})`);
       }
       if (submitted.status !== "SUCCESS") {
@@ -293,17 +423,76 @@ export default function CheckoutPage(): React.ReactElement {
       }
 
       setPhase("confirming");
-      const confirmed = await api.invoices.confirmPayment(invoice.number, submitted.hash);
-      setInvoice({ ...invoice, ...confirmed });
-      if (confirmed.txHash) setTxHash(confirmed.txHash);
-      setPhase("confirmed");
+      if (!confirmInFlight.current) {
+        confirmInFlight.current = true;
+        try {
+          const confirmed = await api.invoices.confirmPayment(invoice.number, submitted.hash);
+          if (!mounted.current) return;
+          finishConfirmed(confirmed, submitted.hash);
+        } finally {
+          confirmInFlight.current = false;
+        }
+      }
     } catch (cause) {
-      setPhase(signedHash ? "confirming" : "idle");
+      if (signedHash) {
+        savePendingCheckout(invoice.number, signedHash, signedAt ?? Date.now());
+        setPhase("confirming");
+      } else {
+        setPhase("idle");
+      }
       setError(cause instanceof Error ? cause.message : "payment failed");
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
+
+  useEffect(() => {
+    const invoiceNumber = invoice?.number;
+    const status = invoice?.status;
+    const shouldPoll = Boolean(
+      invoiceNumber && phase !== "confirmed" && (status === "OPEN" || phase === "confirming"),
+    );
+    if (!shouldPoll) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+    const schedule = () => {
+      const delay = Math.min(POLL_BASE_MS * 2 ** Math.min(attempt, 3), POLL_MAX_MS);
+      timer = setTimeout(() => {
+        void tick();
+      }, delay);
+    };
+    const tick = async () => {
+      if (cancelled) return;
+      if (typeof document !== "undefined" && document.hidden) {
+        schedule();
+        return;
+      }
+      await refreshStatus();
+      if (cancelled) return;
+      attempt += 1;
+      schedule();
+    };
+    const onVisibility = () => {
+      if (cancelled || (typeof document !== "undefined" && document.hidden)) return;
+      if (timer) clearTimeout(timer);
+      attempt = 0;
+      void tick();
+    };
+    schedule();
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
+    };
+    // refreshStatus reads the latest invoice and hash through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invoice?.number, invoice?.status, phase, txHash]);
 
   if (session.configError) {
     return (
@@ -392,7 +581,7 @@ export default function CheckoutPage(): React.ReactElement {
             <div className="checkout-amount-row">
               <div>
                 <div className="wp-label">Amount due</div>
-                <div className="checkout-amount">{formatAmount(link.amount)}</div>
+                <div className="checkout-amount">{formatAssetAmount(link.amount, link.asset)}</div>
                 <div className="wp-muted">
                   <AssetSummary asset={link.asset} />
                 </div>
@@ -428,19 +617,31 @@ export default function CheckoutPage(): React.ReactElement {
       {error ? (
         <div className="checkout-gap">
           <Alert tone="error">{error}</Alert>
-          {invoice && invoice.status === "OPEN" && !expired ? (
+          {invoice && invoice.status === "OPEN" && !expired && !awaitingConfirm ? (
             <div className="checkout-actions">
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  txHash && phase === "confirming" ? void confirmExisting(txHash) : void pay()
-                }
-                loading={busy}
-              >
-                {txHash && phase === "confirming" ? "Retry confirmation" : "Retry payment"}
+              <Button variant="secondary" onClick={() => void pay()} loading={busy}>
+                Retry payment
               </Button>
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {invoice && invoice.status === "OPEN" && awaitingConfirm && txHash ? (
+        <div className="checkout-gap">
+          <Alert tone="info">
+            <strong>Confirming payment on chain.</strong> A signed transaction for this invoice is
+            awaiting confirmation. You do not need to sign it again. Transaction:{" "}
+            <span className="wp-mono">{txHash}</span>
+          </Alert>
+          <div className="checkout-actions">
+            <Button onClick={() => void confirmExisting(txHash)} loading={busy}>
+              Retry confirmation
+            </Button>
+            <Button variant="secondary" onClick={() => void checkStatus()} disabled={busy}>
+              Refresh status
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -471,12 +672,12 @@ export default function CheckoutPage(): React.ReactElement {
             <div className="checkout-amount-row">
               <div>
                 <div className="wp-label">Amount due</div>
-                <div className="checkout-amount">{formatAmount(invoice.amount)}</div>
+                <div className="checkout-amount">{formatAssetAmount(invoice.amount, invoice.asset)}</div>
                 <div className="wp-muted">
                   {invoice.asset ? (
                     <AssetSummary asset={invoice.asset} />
                   ) : (
-                    assetLabel(invoice.token)
+                    `Unverified asset · ${shortAddress(invoice.token)}`
                   )}{" "}
                   · {invoice.number}
                 </div>
@@ -501,18 +702,18 @@ export default function CheckoutPage(): React.ReactElement {
               <dl className="checkout-breakdown">
                 <div>
                   <dt>Invoice amount</dt>
-                  <dd>{formatAmount(invoice.amount)}</dd>
+                  <dd>{formatAssetAmount(invoice.amount, invoice.asset)}</dd>
                 </div>
                 <div>
                   <dt>
                     Platform fee ({(invoice.feeBps / 100).toFixed(2)}%)
                     <span className="wp-muted"> included, deducted from merchant proceeds</span>
                   </dt>
-                  <dd>{formatAmount(invoice.fee)}</dd>
+                  <dd>{formatAssetAmount(invoice.fee, invoice.asset)}</dd>
                 </div>
                 <div>
                   <dt>Merchant receives</dt>
-                  <dd>{formatAmount(invoice.net)}</dd>
+                  <dd>{formatAssetAmount(invoice.net, invoice.asset)}</dd>
                 </div>
               </dl>
             ) : null}
@@ -586,17 +787,17 @@ export default function CheckoutPage(): React.ReactElement {
               </div>
               <div>
                 <dt>Amount paid</dt>
-                <dd>{invoice ? formatAmount(invoice.amount) : "—"}</dd>
+                <dd>{invoice ? formatAssetAmount(invoice.amount, invoice.asset) : "—"}</dd>
               </div>
               {invoice?.fee && invoice.net ? (
                 <>
                   <div>
                     <dt>Platform fee</dt>
-                    <dd>{formatAmount(invoice.fee)}</dd>
+                    <dd>{formatAssetAmount(invoice.fee, invoice.asset)}</dd>
                   </div>
                   <div>
                     <dt>Merchant receives</dt>
-                    <dd>{formatAmount(invoice.net)}</dd>
+                    <dd>{formatAssetAmount(invoice.net, invoice.asset)}</dd>
                   </div>
                 </>
               ) : null}

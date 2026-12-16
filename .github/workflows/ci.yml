@@ -145,6 +145,62 @@ jobs:
       - name: Checkout wallet flow (mocked wallet + API)
         run: pnpm test:browser
 
+  browser-fullstack:
+    name: Full-stack browser E2E
+    runs-on: ubuntu-latest
+    needs: [javascript]
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+        env:
+          POSTGRES_USER: wpay
+          POSTGRES_PASSWORD: wpay
+          POSTGRES_DB: wpay
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U wpay" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://wpay:wpay@localhost:5432/wpay?schema=public
+      REDIS_URL: redis://localhost:6379
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prisma generate and migrate
+        run: |
+          pnpm db:generate
+          pnpm --filter @wpay/database migrate
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Full-stack browser suite
+        timeout-minutes: 18
+        run: pnpm test:browser:fullstack
+      - name: Upload traces and service logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5a0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fullstack-browser-artifacts
+          path: |
+            test-results/
+            .logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
   docker:
     name: Container build
     runs-on: ubuntu-latest
@@ -193,10 +249,21 @@ jobs:
       DATABASE_URL: postgresql://wpay:wpay@localhost:5432/wpay?schema=public
       JWT_SECRET: ci-only-secret-that-is-long-enough-for-validation
       STELLAR_NETWORK: testnet
+      STELLAR_RPC_URL: http://127.0.0.1:4200
+      CONTRACT_PAYMENT_ROUTER_ID: CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526
+      CONTRACT_MERCHANT_REGISTRY_ID: CABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAFNSZ
+      CONTRACT_SETTLEMENT_MANAGER_ID: CATDFOPDMINMEINZ5KKYYMFPPC5LUEWF7VZGOG6L2A47E7LK4FOCR24T
+      WEBHOOK_ALLOW_PRIVATE_TARGETS: "1"
+      LOGIN_MAX_ATTEMPTS: "1000"
+      K6_API_URL: http://127.0.0.1:4000
+      K6_STUB_URL: http://127.0.0.1:4200
+      K6_WEBHOOK_SINK_URL: http://127.0.0.1:4300
       REDIS_URL: redis://localhost:6379
       API_PORT: "4000"
-      # The load test measures the service, not the per-IP public quota.
+      # The main load-test API runs with a huge per-IP quota; the 429 contract
+      # is isolated by a second API instance on port 4001.
       RATE_LIMIT_PER_MINUTE: "100000"
+      BENCH_OUTPUT: /tmp/wpay-loadtest/settlement-bench.json
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -208,40 +275,87 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Syntax-check load-test scripts
+        run: for script in loadtest/*.cjs; do node --check "$script"; done
       - name: Prisma generate and migrate
         run: |
           pnpm db:generate
           pnpm --filter @wpay/database migrate
       - name: Build API
         run: pnpm --filter @wpay/api... build
-      - name: Start API
+      - name: Start stub RPC, webhook sink and API instances
         run: |
-          node apps/api/dist/main.js > /tmp/wpay-api.log 2>&1 &
-          echo $! > /tmp/wpay-api.pid
-          for i in $(seq 1 60); do
-            curl -sf http://127.0.0.1:4000/v1/health && exit 0
-            sleep 1
-          done
-          cat /tmp/wpay-api.log
-          exit 1
+          mkdir -p /tmp/wpay-loadtest
+          node loadtest/stub-rpc.cjs > /tmp/wpay-loadtest/stub.log 2>&1 &
+          echo $! > /tmp/wpay-loadtest/stub.pid
+          node loadtest/webhook-sink.cjs > /tmp/wpay-loadtest/sink.log 2>&1 &
+          echo $! > /tmp/wpay-loadtest/sink.pid
+          node apps/api/dist/main.js > /tmp/wpay-loadtest/api.log 2>&1 &
+          echo $! > /tmp/wpay-loadtest/api.pid
+          API_PORT=4001 RATE_LIMIT_PER_MINUTE=4 RATE_LIMIT_WINDOW_MS=4000 \
+            TRUST_PROXY=1 WEBHOOK_WORKER=off \
+            node apps/api/dist/main.js > /tmp/wpay-loadtest/api-rate.log 2>&1 &
+          echo $! > /tmp/wpay-loadtest/api-rate.pid
+          wait_for() {
+            for i in $(seq 1 60); do
+              if curl -sf "$1" >/dev/null; then return 0; fi
+              sleep 1
+            done
+            return 1
+          }
+          wait_for http://127.0.0.1:4200/health || { cat /tmp/wpay-loadtest/stub.log; exit 1; }
+          wait_for http://127.0.0.1:4300/health || { cat /tmp/wpay-loadtest/sink.log; exit 1; }
+          wait_for http://127.0.0.1:4000/v1/health || { cat /tmp/wpay-loadtest/api.log; exit 1; }
+          wait_for http://127.0.0.1:4001/v1/health || { cat /tmp/wpay-loadtest/api-rate.log; exit 1; }
       - name: Seed load-test data
         run: NODE_PATH=apps/api/node_modules node loadtest/seed.cjs >> "$GITHUB_ENV"
       - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
-      - name: Run k6
+      - name: Run k6 smoke scenarios
         run: |
-          k6 run --out json=/tmp/k6-results.json \
+          k6 run --out json=/tmp/wpay-loadtest/k6-results.json \
             -e BASE_URL=http://127.0.0.1:4000 \
-            -e EMAIL="$K6_EMAIL" -e PASSWORD="$K6_PASSWORD" -e INVOICE="$K6_INVOICE" \
+            -e STUB_URL=http://127.0.0.1:4200 \
+            -e SINK_URL=http://127.0.0.1:4300 \
+            -e EMAIL="$K6_EMAIL" -e PASSWORD="$K6_PASSWORD" \
+            -e RUN="$K6_RUN" -e MERCHANT_ID="$K6_MERCHANT_ID" \
+            -e REGISTRY_ID="$K6_REGISTRY_ID" -e TOKEN="$K6_TOKEN" \
+            -e PAYER="$K6_PAYER" -e INVOICE="$K6_INVOICE" \
+            -e PAYMENT_LINK="$K6_PAYMENT_LINK" \
+            -e INTENT_INVOICES="$K6_INTENT_INVOICES" \
+            -e WEBHOOK_ID="$K6_WEBHOOK_ID" \
+            -e SUMMARY_OUT=/tmp/wpay-loadtest/k6-summary.json \
             loadtest/wpay.k6.js
-      - name: Upload k6 results and API log
+      - name: Run rate-limit contract scenario
+        run: |
+          k6 run \
+            -e BASE_URL=http://127.0.0.1:4001 \
+            -e RATE_LIMIT_REQUESTS=4 \
+            -e RATE_LIMIT_WINDOW_MS=4000 \
+            -e SUMMARY_OUT=/tmp/wpay-loadtest/rate-limit-summary.json \
+            loadtest/rate-limit.k6.js
+      - name: Run settlement benchmark
+        run: NODE_PATH=apps/api/node_modules node loadtest/settlement-bench.cjs
+      - name: Clean up load-test data
+        if: always()
+        run: |
+          if [ -n "${K6_RUN:-}" ]; then
+            NODE_PATH=apps/api/node_modules node loadtest/cleanup.cjs || true
+          fi
+      - name: Upload load-test results and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: k6-results
+          name: loadtest-results
           path: |
-            /tmp/k6-results.json
-            /tmp/wpay-api.log
+            /tmp/wpay-loadtest/k6-results.json
+            /tmp/wpay-loadtest/k6-summary.json
+            /tmp/wpay-loadtest/rate-limit-summary.json
+            /tmp/wpay-loadtest/settlement-bench.json
+            /tmp/wpay-loadtest/*.log
           if-no-files-found: ignore
-      - name: Stop API
+      - name: Stop services
         if: always()
-        run: kill "$(cat /tmp/wpay-api.pid)" 2>/dev/null || true
+        run: |
+          for file in /tmp/wpay-loadtest/*.pid; do
+            [ -f "$file" ] && kill "$(cat "$file")" 2>/dev/null || true
+          done

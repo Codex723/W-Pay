@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WPayApi } from "@wpay/sdk";
 import type { AuthSession, WalletSigner } from "@wpay/sdk";
+import type { Page } from "@wpay/types";
 
 export interface AsyncState<T> {
   data: T | null;
@@ -48,6 +49,179 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[] = []): Asy
 
   const reload = useCallback(() => setNonce((value) => value + 1), []);
   return { data, loading, error, reload, setData };
+}
+
+export interface PaginationOptions {
+  limit?: number;
+  enabled?: boolean;
+}
+
+export interface PaginationResult<T> {
+  items: T[];
+  nextCursor: string | null;
+  loading: boolean;
+  loadingMore: boolean;
+  loaded: boolean;
+  error: string | null;
+  hasMore: boolean;
+  loadMore: () => void;
+  refresh: () => void;
+  retry: () => void;
+}
+
+function appendUnique<T extends { id: string }>(current: T[], incoming: T[]): T[] {
+  const seen = new Set(current.map((item) => item.id));
+  const merged = [...current];
+  for (const item of incoming) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+/**
+ * Cursor-paginated list state with stable id de-duplication and stale-response
+ * protection. Changing any entry in `deps` resets the list and ignores any
+ * response from the previous query.
+ */
+export function usePagination<T extends { id: string }>(
+  fetchPage: (query: { cursor?: string; limit: number }) => Promise<Page<T>>,
+  deps: unknown[] = [],
+  options: PaginationOptions = {},
+): PaginationResult<T> {
+  const limit = options.limit ?? 20;
+  const enabled = options.enabled ?? true;
+  const fetchRef = useRef(fetchPage);
+  fetchRef.current = fetchPage;
+
+  const [items, setItems] = useState<T[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(enabled);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+
+  const generation = useRef(0);
+  const mounted = useRef(true);
+  const inFlight = useRef(false);
+  const nextCursorRef = useRef<string | null>(null);
+  const failedCursorRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      generation.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    const gen = ++generation.current;
+    inFlight.current = false;
+    nextCursorRef.current = null;
+    failedCursorRef.current = null;
+    setItems([]);
+    setNextCursor(null);
+    setLoadingMore(false);
+    setError(null);
+    setLoaded(false);
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    inFlight.current = true;
+    fetchRef
+      .current({ limit })
+      .then((page) => {
+        if (!mounted.current || gen !== generation.current) return;
+        nextCursorRef.current = page.nextCursor;
+        setItems(appendUnique([], page.items));
+        setNextCursor(page.nextCursor);
+        setLoaded(true);
+        setError(null);
+      })
+      .catch((cause: unknown) => {
+        if (!mounted.current || gen !== generation.current) return;
+        setItems([]);
+        setNextCursor(null);
+        setLoaded(true);
+        setError(cause instanceof Error ? cause.message : String(cause));
+      })
+      .finally(() => {
+        if (!mounted.current || gen !== generation.current) return;
+        inFlight.current = false;
+        setLoading(false);
+      });
+    return () => {
+      if (gen === generation.current) generation.current += 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, enabled, limit, nonce]);
+
+  const fetchMore = useCallback(
+    (cursor: string) => {
+      if (inFlight.current) return;
+      const gen = generation.current;
+      inFlight.current = true;
+      failedCursorRef.current = null;
+      setLoadingMore(true);
+      setError(null);
+      fetchRef
+        .current({ cursor, limit })
+        .then((page) => {
+          if (!mounted.current || gen !== generation.current) return;
+          nextCursorRef.current = page.nextCursor;
+          setItems((current) => appendUnique(current, page.items));
+          setNextCursor(page.nextCursor);
+          setError(null);
+        })
+        .catch((cause: unknown) => {
+          if (!mounted.current || gen !== generation.current) return;
+          failedCursorRef.current = cursor;
+          setError(cause instanceof Error ? cause.message : String(cause));
+        })
+        .finally(() => {
+          if (!mounted.current || gen !== generation.current) return;
+          inFlight.current = false;
+          setLoadingMore(false);
+        });
+    },
+    [limit],
+  );
+
+  const loadMore = useCallback(() => {
+    const cursor = nextCursorRef.current;
+    if (!cursor || inFlight.current) return;
+    fetchMore(cursor);
+  }, [fetchMore]);
+
+  const refresh = useCallback(() => setNonce((value) => value + 1), []);
+
+  const retry = useCallback(() => {
+    const cursor = failedCursorRef.current;
+    if (cursor) {
+      fetchMore(cursor);
+      return;
+    }
+    refresh();
+  }, [fetchMore, refresh]);
+
+  return {
+    items,
+    nextCursor,
+    loading,
+    loadingMore,
+    loaded,
+    error,
+    hasMore: Boolean(nextCursor),
+    loadMore,
+    refresh,
+    retry,
+  };
 }
 
 export function usePolling(callback: () => void, intervalMs: number, enabled = true): void {
@@ -494,16 +668,19 @@ export function useWallet(): WalletState {
   return { address, signer, connect, disconnect };
 }
 
-/** Formats stroops for display without pulling in a formatting library. */
-export function formatAmount(stroops: string, decimals = 7): string {
-  try {
-    const value = BigInt(stroops);
-    const negative = value < 0n;
-    const digits = (negative ? -value : value).toString().padStart(decimals + 1, "0");
-    const whole = digits.slice(0, digits.length - decimals);
-    const fraction = digits.slice(digits.length - decimals).replace(/0+$/, "");
-    return `${negative ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
-  } catch {
-    return stroops;
-  }
-}
+export {
+  MIXED_ASSET_NOTICE,
+  assetWarning,
+  createAssetCatalogue,
+  formatAmount,
+  formatAssetAmount,
+  normalizeAssetDecimals,
+  resolveAssetIdentity,
+  unknownAssetIdentity,
+  useAssetCatalogue,
+  type AssetCatalogue,
+  type AssetCatalogueStatus,
+  type AssetIdentity,
+  type AssetWarning,
+  type AssetWarningDescription,
+} from "./assets";

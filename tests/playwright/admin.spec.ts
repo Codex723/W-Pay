@@ -36,6 +36,20 @@ const HEALTH = {
   contracts: { paymentRouter: true, refundManager: true },
 };
 const CONTRACT = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
+const NATIVE_ASSET = {
+  network: "testnet",
+  token: "native",
+  code: "XLM",
+  issuer: null,
+  contractId: null,
+  type: "native",
+  decimals: 7,
+  verified: true,
+  riskLevel: "low",
+  trustlineRequired: false,
+  label: "Stellar Lumens",
+};
+const UNKNOWN_TOKEN = "CUNKNOWNSETTLEMENTTOKEN1234567890ABCDEF";
 
 async function mockAdmin(page: Page, role: "OPERATOR" | "USER" = "OPERATOR"): Promise<void> {
   await page.route(`${API}/**`, async (route) => {
@@ -48,6 +62,41 @@ async function mockAdmin(page: Page, role: "OPERATOR" | "USER" = "OPERATOR"): Pr
     }
     if (path === "/v1/health") return json(200, HEALTH);
     if (path === "/v1/admin/merchants") return json(200, { items: [MERCHANT], nextCursor: null });
+    if (path === "/v1/assets") {
+      return json(200, { network: "testnet", items: [NATIVE_ASSET] });
+    }
+    if (path === "/v1/treasury/overview") {
+      return json(200, {
+        feeRevenue: "5000000",
+        grossVolume: "10000000",
+        refundedVolume: "0",
+        paymentCount: 2,
+        vaultConfigured: true,
+      });
+    }
+    if (path === "/v1/settlements") {
+      return json(200, {
+        items: [
+          {
+            id: "win_1",
+            token: "native",
+            periodStart: new Date().toISOString(),
+            periodEnd: new Date().toISOString(),
+            status: "OPEN",
+            total: "10000000",
+          },
+          {
+            id: "win_2",
+            token: UNKNOWN_TOKEN,
+            periodStart: new Date().toISOString(),
+            periodEnd: new Date().toISOString(),
+            status: "CLOSED",
+            total: "1234567",
+          },
+        ],
+        nextCursor: null,
+      });
+    }
     if (path === "/v1/admin/indexer/status") {
       return json(200, {
         unresolvedFailures: 2,
@@ -100,4 +149,21 @@ test("refuses a wallet account without operator role", async ({ page }) => {
   await signIn(page);
   await expect(page.getByText(/does not have operator access/i)).toBeVisible();
   await expect(page.getByText("Platform administration")).toHaveCount(0);
+});
+
+test("discloses mixed-asset treasury totals and settlement asset identities", async ({ page }) => {
+  await mockAdmin(page);
+  await signIn(page);
+  await expect(page.getByText("Platform administration")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Treasury", exact: true }).click();
+  await expect(page.getByText(/not a single-asset balance/i)).toBeVisible();
+  await expect(page.getByText("0.5", { exact: true })).toBeVisible();
+  await expect(page.getByText("1", { exact: true })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Settlements", exact: true }).click();
+  await expect(page.getByText("XLM", { exact: true })).toBeVisible();
+  await expect(page.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(page.getByText("Unverified asset", { exact: true })).toBeVisible();
+  await expect(page.getByText("0.1234567", { exact: true })).toBeVisible();
 });

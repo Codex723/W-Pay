@@ -189,6 +189,61 @@ export function Badge(props: { children: ReactNode; tone?: BadgeTone }): ReactNo
   return <span className={classes.join(" ")}>{props.children}</span>;
 }
 
+export function shortAddress(address: string): string {
+  if (address.length <= 14) return address;
+  return `${address.slice(0, 8)}…${address.slice(-6)}`;
+}
+
+export interface AssetSummaryData {
+  token: string;
+  code: string | null;
+  issuer: string | null;
+  network: string;
+  verified: boolean;
+  known?: boolean;
+  metadataAvailable?: boolean;
+}
+
+/**
+ * Asset code, issuer, network and verification state. Unknown tokens are shown
+ * by address only — a ticker is never inferred from a contract id.
+ */
+export function AssetSummary(props: { asset: AssetSummaryData }): ReactNode {
+  const { asset } = props;
+  if (!asset.code) {
+    const warning =
+      asset.metadataAvailable === false
+        ? "Asset metadata is unavailable; this token has not been checked against the W-Pay asset registry."
+        : "Unverified asset: this token is not in the W-Pay asset registry.";
+    return (
+      <span className="wp-asset-summary" title={warning}>
+        <Badge tone="danger">Unverified asset</Badge>{" "}
+        <span className="wp-mono" title={asset.token}>
+          {shortAddress(asset.token || "unknown")}
+        </span>{" "}
+        <span className="wp-muted">
+          · {asset.network}
+          {asset.metadataAvailable === false ? " · registry unavailable" : ""}
+        </span>
+      </span>
+    );
+  }
+  const warning = asset.verified
+    ? null
+    : "Unverified asset: the issuer is not verified in the W-Pay asset registry.";
+  return (
+    <span className="wp-asset-summary" title={warning ?? undefined}>
+      <strong>{asset.code}</strong>{" "}
+      <Badge tone={asset.verified ? "success" : "danger"}>
+        {asset.verified ? "Verified" : "Unverified"}
+      </Badge>{" "}
+      <span className="wp-muted">
+        {asset.issuer ? `issuer ${shortAddress(asset.issuer)}` : "native"} · {asset.network}
+      </span>
+    </span>
+  );
+}
+
 /** Maps a domain status to a badge tone, so every app colours consistently. */
 export function statusTone(status: string): BadgeTone {
   const normalized = status.toUpperCase();
@@ -234,6 +289,70 @@ export function EmptyState(props: { title: string; description?: string }): Reac
     <div className="wp-empty">
       <strong>{props.title}</strong>
       {props.description ? <p className="wp-muted">{props.description}</p> : null}
+    </div>
+  );
+}
+
+export function PaginationControls(props: {
+  itemCount: number;
+  hasMore: boolean;
+  loading?: boolean;
+  loadingMore?: boolean;
+  error?: string | null;
+  onLoadMore: () => void;
+  onRetry?: () => void;
+  onRefresh?: () => void;
+  endLabel?: string;
+}): ReactNode {
+  const loading = props.loading ?? false;
+  const loadingMore = props.loadingMore ?? false;
+  const show = loading || loadingMore || Boolean(props.error) || props.itemCount > 0 || props.hasMore;
+  if (!show) return null;
+  return (
+    <div className="wp-pagination" role="region" aria-label="List pagination">
+      {props.error ? (
+        <div className="wp-pagination-error" role="alert">
+          <span>{props.error}</span>
+          {props.onRetry ? (
+            <Button small variant="secondary" onClick={props.onRetry}>
+              Retry
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="wp-row wp-between">
+        <span className="wp-muted" role="status" aria-live="polite">
+          {loading
+            ? "Loading…"
+            : props.itemCount > 0
+              ? `Showing ${props.itemCount} ${props.itemCount === 1 ? "item" : "items"}`
+              : ""}
+        </span>
+        <div className="wp-row">
+          {props.onRefresh ? (
+            <Button
+              small
+              variant="secondary"
+              onClick={props.onRefresh}
+              disabled={loading || loadingMore}
+            >
+              Refresh
+            </Button>
+          ) : null}
+          {props.hasMore ? (
+            <Button
+              small
+              onClick={props.onLoadMore}
+              loading={loadingMore}
+              disabled={loading || loadingMore}
+            >
+              Load more
+            </Button>
+          ) : !loading && props.itemCount > 0 ? (
+            <span className="wp-muted">{props.endLabel ?? "End of list"}</span>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }

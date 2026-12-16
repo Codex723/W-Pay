@@ -1,10 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { HealthStatus, WPayApi } from "@wpay/sdk";
+import type {
+  AdminMerchantRecord,
+  AuditLogRecord,
+  HealthStatus,
+  WPayApi,
+} from "@wpay/sdk";
 import type { TransactionIntent, UserRole } from "@wpay/types";
 import {
   Alert,
+  AssetSummary,
   Badge,
   Brand,
   Button,
@@ -13,6 +19,7 @@ import {
   Field,
   Input,
   PageHeader,
+  PaginationControls,
   Spinner,
   Stat,
   Tabs,
@@ -20,35 +27,16 @@ import {
   statusTone,
 } from "@wpay/ui";
 import {
+  MIXED_ASSET_NOTICE,
   formatAmount,
+  formatAssetAmount,
   freighterAddress,
   signMessageWithFreighter,
   signWithFreighter,
+  useAssetCatalogue,
   useSession,
+  type AssetCatalogue,
 } from "@wpay/hooks";
-
-interface AdminMerchant {
-  id: string;
-  name: string;
-  ownerAddress: string;
-  settlementAddress: string;
-  status: string;
-  feeBps: number;
-  registryId: string | null;
-  createdAt: string;
-}
-
-interface AuditLog {
-  id: string;
-  actorId: string | null;
-  actorAddress: string | null;
-  action: string;
-  entity: string;
-  entityId: string | null;
-  metadata: unknown;
-  ip: string | null;
-  createdAt: string;
-}
 
 interface IndexerStatus {
   unresolvedFailures: number;
@@ -112,8 +100,8 @@ interface PendingIntent {
 
 export default function AdminDashboard(): React.ReactElement {
   const session = useSession();
+  const assets = useAssetCatalogue(session.api, Boolean(session.token));
   const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [merchants, setMerchants] = useState<AdminMerchant[]>([]);
   const [tab, setTab] = useState<Tab>("merchants");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -125,12 +113,7 @@ export default function AdminDashboard(): React.ReactElement {
   const load = useCallback(async () => {
     if (!session.token || !isAdminRole) return;
     try {
-      const [healthStatus, merchantPage] = await Promise.all([
-        session.api.health(),
-        session.api.raw<{ items: AdminMerchant[] }>("GET", "/v1/admin/merchants"),
-      ]);
-      setHealth(healthStatus);
-      setMerchants(merchantPage.items);
+      setHealth(await session.api.health());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "failed to load admin data");
     }
@@ -184,23 +167,6 @@ export default function AdminDashboard(): React.ReactElement {
     setNotice(`${description} transaction built. Review and sign it with the operator wallet.`);
   };
 
-  async function setStatus(id: string, action: "approve" | "suspend"): Promise<void> {
-    try {
-      const result = await session.api.raw<{ transaction: TransactionIntent | null }>(
-        "POST",
-        `/v1/merchants/${id}/${action}`,
-      );
-      if (result.transaction) {
-        queueIntent(result.transaction, `Merchant ${action}`, load);
-      } else {
-        setNotice(`Merchant ${action}d in the API. No on-chain registry is configured.`);
-        await load();
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "action failed");
-    }
-  }
-
   async function emergency(action: "pause" | "unpause"): Promise<void> {
     if (
       action === "pause" &&
@@ -251,6 +217,16 @@ export default function AdminDashboard(): React.ReactElement {
 
         {error ? <Alert tone="error">{error}</Alert> : null}
         {notice ? <Alert tone="success">{notice}</Alert> : null}
+        {assets.status === "loading" ? (
+          <Alert tone="info">Loading asset metadata…</Alert>
+        ) : null}
+        {assets.status === "error" ? (
+          <Alert tone="error">
+            Asset metadata could not be loaded
+            {assets.error ? ` (${assets.error})` : ""}. Amounts fall back to 7 decimals and
+            unresolved tokens are marked unverified.
+          </Alert>
+        ) : null}
 
         <div className="wp-grid" style={{ marginBottom: 20 }}>
           <Stat
@@ -283,119 +259,179 @@ export default function AdminDashboard(): React.ReactElement {
           </div>
         ) : null}
 
-        <Tabs
-          label="Admin sections"
-          tabs={ADMIN_TABS}
-          value={tab}
-          onChange={setTab}
-          idPrefix="admin-sections"
-          className="admin-tabs"
-          tabClassName="admin-tab"
-        >
-          {tab === "merchants" ? (
-            <Merchants merchants={merchants} onStatus={setStatus} />
-          ) : null}
-          {tab === "audit" ? <AuditLogs api={session.api} /> : null}
-          {tab === "indexer" ? <IndexerPanel api={session.api} /> : null}
-          {tab === "treasury" ? (
-            <TreasuryPanel api={session.api} onIntent={(intent, after) => queueIntent(intent, "Treasury withdrawal", after)} />
-          ) : null}
-          {tab === "settlements" ? (
-            <SettlementsPanel
-              api={session.api}
-              onIntent={(intent, description, after) => queueIntent(intent, description, after)}
-            />
-          ) : null}
-        </Tabs>
+        <div className="admin-tabs" role="tablist" aria-label="Admin sections">
+          {(["merchants", "audit", "indexer", "treasury", "settlements"] as Tab[]).map((entry) => (
+            <button
+              key={entry}
+              role="tab"
+              aria-selected={tab === entry}
+              className="admin-tab"
+              data-active={tab === entry}
+              onClick={() => setTab(entry)}
+            >
+              {entry[0]!.toUpperCase() + entry.slice(1)}
+            </button>
+          ))}
+        </div>
+
+        {tab === "merchants" ? (
+          <Merchants api={session.api} onIntent={queueIntent} onError={setError} onNotice={setNotice} />
+        ) : null}
+        {tab === "audit" ? <AuditLogs api={session.api} /> : null}
+        {tab === "indexer" ? <IndexerPanel api={session.api} /> : null}
+        {tab === "treasury" ? (
+          <TreasuryPanel
+            api={session.api}
+            assets={assets}
+            onIntent={(intent, after) => queueIntent(intent, "Treasury withdrawal", after)}
+          />
+        ) : null}
+        {tab === "settlements" ? (
+          <SettlementsPanel
+            api={session.api}
+            assets={assets}
+            onIntent={(intent, description, after) => queueIntent(intent, description, after)}
+          />
+        ) : null}
       </main>
     </>
   );
 }
 
 function Merchants({
-  merchants,
-  onStatus,
+  api,
+  onIntent,
+  onError,
+  onNotice,
 }: {
-  merchants: AdminMerchant[];
-  onStatus: (id: string, action: "approve" | "suspend") => Promise<void>;
+  api: WPayApi;
+  onIntent: (intent: TransactionIntent, description: string, after?: () => void | Promise<void>) => void;
+  onError: (message: string | null) => void;
+  onNotice: (message: string | null) => void;
 }): React.ReactElement {
+  const list = usePagination<AdminMerchantRecord>(
+    (query) => api.admin.merchants.list(query),
+    [api],
+    { limit: 25 },
+  );
+
+  async function setStatus(id: string, action: "approve" | "suspend"): Promise<void> {
+    try {
+      const result = await api.raw<{ transaction: TransactionIntent | null }>(
+        "POST",
+        `/v1/merchants/${id}/${action}`,
+      );
+      if (result.transaction) {
+        onIntent(result.transaction, `Merchant ${action}`, list.refresh);
+      } else {
+        onNotice(`Merchant ${action}d in the API. No on-chain registry is configured.`);
+        list.refresh();
+      }
+    } catch (cause) {
+      onError(cause instanceof Error ? cause.message : "action failed");
+    }
+  }
+
   return (
     <Card title="Merchants">
-      {merchants.length === 0 ? (
+      {list.items.length === 0 && list.loading ? (
+        <div className="wp-row">
+          <Spinner />
+          <span className="wp-muted">Loading merchants…</span>
+        </div>
+      ) : null}
+      {list.items.length === 0 && !list.loading && list.error ? (
+        <PaginationControls
+          itemCount={0}
+          hasMore={false}
+          error={list.error}
+          onLoadMore={list.loadMore}
+          onRetry={list.retry}
+          onRefresh={list.refresh}
+        />
+      ) : null}
+      {list.items.length === 0 && !list.loading && !list.error ? (
         <EmptyState title="No merchants" description="Merchants appear after registration." />
-      ) : (
-        <table className="wp-table">
-  <caption className="wp-sr-only">Merchants ({merchants.length} rows)</caption>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Status</th>
-              <th scope="col">Fee</th>
-              <th scope="col">Registry id</th>
-              <th scope="col">Created</th>
-              <th scope="col"><span className="wp-sr-only">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {merchants.map((merchant) => (
-              <tr key={merchant.id}>
-                <td>
-                  <div>{merchant.name}</div>
-                  <div className="wp-mono">{merchant.ownerAddress.slice(0, 10)}…</div>
-                </td>
-                <td>
-                  <Badge tone={statusTone(merchant.status)}>{merchant.status}</Badge>
-                </td>
-                <td>{merchant.feeBps} bps</td>
-                <td className="wp-mono">{merchant.registryId ?? "—"}</td>
-                <td>{new Date(merchant.createdAt).toLocaleDateString()}</td>
-                <td>
-                  {merchant.status === "PENDING" || merchant.status === "SUSPENDED" ? (
-                    <Button small onClick={() => void onStatus(merchant.id, "approve")}>
-                      Approve
-                    </Button>
-                  ) : merchant.status === "ACTIVE" ? (
-                    <Button
-                      small
-                      variant="secondary"
-                      onClick={() => {
-                        if (window.confirm(`Suspend ${merchant.name}? They can no longer receive payments.`)) {
-                          void onStatus(merchant.id, "suspend");
-                        }
-                      }}
-                    >
-                      Suspend
-                    </Button>
-                  ) : null}
-                </td>
+      ) : null}
+      {list.items.length > 0 ? (
+        <>
+          <table className="wp-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Status</th>
+                <th>Fee</th>
+                <th>Registry id</th>
+                <th>Created</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {list.items.map((merchant) => (
+                <tr key={merchant.id}>
+                  <td>
+                    <div>{merchant.name}</div>
+                    <div className="wp-mono">{merchant.ownerAddress.slice(0, 10)}…</div>
+                  </td>
+                  <td>
+                    <Badge tone={statusTone(merchant.status)}>{merchant.status}</Badge>
+                  </td>
+                  <td>{merchant.feeBps} bps</td>
+                  <td className="wp-mono">{merchant.registryId ?? "—"}</td>
+                  <td>{new Date(merchant.createdAt).toLocaleDateString()}</td>
+                  <td>
+                    {merchant.status === "PENDING" || merchant.status === "SUSPENDED" ? (
+                      <Button small onClick={() => void setStatus(merchant.id, "approve")}>
+                        Approve
+                      </Button>
+                    ) : merchant.status === "ACTIVE" ? (
+                      <Button
+                        small
+                        variant="secondary"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Suspend ${merchant.name}? They can no longer receive payments.`,
+                            )
+                          ) {
+                            void setStatus(merchant.id, "suspend");
+                          }
+                        }}
+                      >
+                        Suspend
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <PaginationControls
+            itemCount={list.items.length}
+            hasMore={list.hasMore}
+            loadingMore={list.loadingMore}
+            error={list.error}
+            onLoadMore={list.loadMore}
+            onRetry={list.retry}
+            onRefresh={list.refresh}
+          />
+        </>
+      ) : null}
     </Card>
   );
 }
 
 function AuditLogs({ api }: { api: WPayApi }): React.ReactElement {
-  const [items, setItems] = useState<AuditLog[]>([]);
   const [action, setAction] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    setError(null);
-    try {
-      const query = action ? `?action=${encodeURIComponent(action)}` : "";
-      const page = await api.raw<{ items: AuditLog[] }>("GET", `/v1/admin/audit-logs${query}`);
-      setItems(page.items);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "failed to load audit logs");
-    }
-  }, [api, action]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const list = usePagination<AuditLogRecord>(
+    (query) =>
+      api.admin.auditLogs.list({
+        ...(action ? { action } : {}),
+        ...query,
+      }),
+    [api, action],
+    { limit: 25 },
+  );
 
   return (
     <Card
@@ -403,51 +439,73 @@ function AuditLogs({ api }: { api: WPayApi }): React.ReactElement {
       description="Append-only record of administrative and money-moving actions."
     >
       <div className="wp-row" style={{ marginBottom: 12 }}>
-        <Input
-          value={action}
-          onChange={setAction}
-          placeholder="Filter by action"
-          ariaLabel="Filter audit logs by action"
-        />
-        <Button small variant="secondary" onClick={() => void reload()}>
-          Refresh
-        </Button>
+        <Input value={action} onChange={setAction} placeholder="Filter by action" />
       </div>
-      {error ? <Alert tone="error">{error}</Alert> : null}
-      {items.length === 0 ? (
+      {list.items.length === 0 && list.loading ? (
+        <div className="wp-row">
+          <Spinner />
+          <span className="wp-muted">Loading audit logs…</span>
+        </div>
+      ) : null}
+      {list.items.length === 0 && !list.loading && list.error ? (
+        <PaginationControls
+          itemCount={0}
+          hasMore={false}
+          error={list.error}
+          onLoadMore={list.loadMore}
+          onRetry={list.retry}
+          onRefresh={list.refresh}
+        />
+      ) : null}
+      {list.items.length === 0 && !list.loading && !list.error ? (
         <EmptyState title="No audit entries" />
-      ) : (
-        <table className="wp-table">
-  <caption className="wp-sr-only">Audit log ({items.length} rows)</caption>
-          <thead>
-            <tr>
-              <th scope="col">When</th>
-              <th scope="col">Action</th>
-              <th scope="col">Entity</th>
-              <th scope="col">Actor</th>
-              <th scope="col">Metadata</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((entry) => (
-              <tr key={entry.id}>
-                <td>{new Date(entry.createdAt).toLocaleString()}</td>
-                <td className="wp-mono">{entry.action}</td>
-                <td>
-                  {entry.entity}
-                  {entry.entityId ? <div className="wp-mono">{entry.entityId.slice(0, 10)}…</div> : null}
-                </td>
-                <td className="wp-mono">
-                  {entry.actorAddress ? `${entry.actorAddress.slice(0, 8)}…` : entry.actorId ?? "system"}
-                </td>
-                <td className="wp-mono" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>
-                  {entry.metadata ? JSON.stringify(entry.metadata) : "—"}
-                </td>
+      ) : null}
+      {list.items.length > 0 ? (
+        <>
+          <table className="wp-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Action</th>
+                <th>Entity</th>
+                <th>Actor</th>
+                <th>Metadata</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {list.items.map((entry) => (
+                <tr key={entry.id}>
+                  <td>{new Date(entry.createdAt).toLocaleString()}</td>
+                  <td className="wp-mono">{entry.action}</td>
+                  <td>
+                    {entry.entity}
+                    {entry.entityId ? (
+                      <div className="wp-mono">{entry.entityId.slice(0, 10)}…</div>
+                    ) : null}
+                  </td>
+                  <td className="wp-mono">
+                    {entry.actorAddress
+                      ? `${entry.actorAddress.slice(0, 8)}…`
+                      : entry.actorId ?? "system"}
+                  </td>
+                  <td className="wp-mono" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>
+                    {entry.metadata ? JSON.stringify(entry.metadata) : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <PaginationControls
+            itemCount={list.items.length}
+            hasMore={list.hasMore}
+            loadingMore={list.loadingMore}
+            error={list.error}
+            onLoadMore={list.loadMore}
+            onRetry={list.retry}
+            onRefresh={list.refresh}
+          />
+        </>
+      ) : null}
     </Card>
   );
 }
@@ -566,9 +624,11 @@ function IndexerPanel({ api }: { api: WPayApi }): React.ReactElement {
 
 function TreasuryPanel({
   api,
+  assets,
   onIntent,
 }: {
   api: WPayApi;
+  assets: AssetCatalogue;
   onIntent: (intent: TransactionIntent, after: () => Promise<void>) => void;
 }): React.ReactElement {
   const [overview, setOverview] = useState<TreasuryOverview | null>(null);
@@ -614,15 +674,18 @@ function TreasuryPanel({
       <Card title="Treasury" description="Fee revenue held by the treasury vault contract.">
         {error ? <Alert tone="error">{error}</Alert> : null}
         {overview ? (
-          <div className="admin-grid">
-            <Stat label="Fee revenue" value={formatAmount(overview.feeRevenue)} />
-            <Stat label="Gross volume" value={formatAmount(overview.grossVolume)} />
-            <Stat label="Refunded" value={formatAmount(overview.refundedVolume)} />
-            <Stat label="Payments" value={overview.paymentCount} />
-            <Stat
-              label="Vault"
-              value={overview.vaultConfigured ? "configured" : "not configured"}
-            />
+          <div className="wp-stack">
+            <Alert tone="info">{MIXED_ASSET_NOTICE}</Alert>
+            <div className="admin-grid">
+              <Stat label="Fee revenue" value={formatAmount(overview.feeRevenue)} />
+              <Stat label="Gross volume" value={formatAmount(overview.grossVolume)} />
+              <Stat label="Refunded" value={formatAmount(overview.refundedVolume)} />
+              <Stat label="Payments" value={overview.paymentCount} />
+              <Stat
+                label="Vault"
+                value={overview.vaultConfigured ? "configured" : "not configured"}
+              />
+            </div>
           </div>
         ) : (
           <p className="wp-muted" role="status">
@@ -639,6 +702,11 @@ function TreasuryPanel({
           <Field label="Asset contract">
             <Input value={token} onChange={setToken} placeholder="C… token contract" required />
           </Field>
+          {token.trim() ? (
+            <div className="wp-muted">
+              <AssetSummary asset={assets.resolve(token)} />
+            </div>
+          ) : null}
           <Field label="Destination">
             <Input value={to} onChange={setTo} placeholder="G… destination" required />
           </Field>
@@ -659,16 +727,17 @@ function TreasuryPanel({
 
 function SettlementsPanel({
   api,
+  assets,
   onIntent,
 }: {
   api: WPayApi;
+  assets: AssetCatalogue;
   onIntent: (
     intent: TransactionIntent,
     description: string,
-    after: () => Promise<void>,
+    after: () => void | Promise<void>,
   ) => void;
 }): React.ReactElement {
-  const [items, setItems] = useState<SettlementRow[]>([]);
   const [token, setToken] = useState("");
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
@@ -678,19 +747,11 @@ function SettlementsPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    setError(null);
-    try {
-      const page = await api.settlements.list({ limit: 50 });
-      setItems(page.items);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "failed to load settlements");
-    }
-  }, [api]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const list = usePagination<SettlementRow>(
+    (query) => api.settlements.list(query),
+    [api],
+    { limit: 25 },
+  );
 
   function parseEntries(): Array<{ payee: string; amount: string; merchantId?: string }> {
     return entries
@@ -726,9 +787,9 @@ function SettlementsPanel({
           : "Settlement batch saved. Configure the settlement contract to open it on chain.",
       );
       if (result.intent) {
-        onIntent(result.intent, "Open settlement window", reload);
+        onIntent(result.intent, "Open settlement window", list.refresh);
       }
-      await reload();
+      list.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not create settlement batch");
     } finally {
@@ -745,7 +806,7 @@ function SettlementsPanel({
     try {
       await api.raw("POST", `/v1/settlements/${id}/link`, { windowId });
       setNotice(`Batch linked to on-chain window ${windowId}.`);
-      await reload();
+      list.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not link settlement window");
     }
@@ -768,7 +829,7 @@ function SettlementsPanel({
         result.windowIdOnChain
           ? "Add settlement entry"
           : "Open settlement window",
-        reload,
+        list.refresh,
       );
       if (result.intents.length > 1) {
         setNotice(
@@ -793,7 +854,7 @@ function SettlementsPanel({
         setNotice("Settlement execution is not available; configure the settlement contract.");
         return;
       }
-      onIntent(result.intent, "Execute settlement window", reload);
+      onIntent(result.intent, "Execute settlement window", list.refresh);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not build execution intent");
     }
@@ -812,7 +873,7 @@ function SettlementsPanel({
         setNotice("Settlement cancellation is not available; configure the settlement contract.");
         return;
       }
-      onIntent(result.intent, "Cancel settlement window", reload);
+      onIntent(result.intent, "Cancel settlement window", list.refresh);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "could not build cancellation intent");
     }
@@ -856,29 +917,49 @@ function SettlementsPanel({
       </Card>
 
       <Card title="Settlement windows">
-        {items.length === 0 ? (
+        {list.items.length === 0 && list.loading ? (
+          <div className="wp-row">
+            <Spinner />
+            <span className="wp-muted">Loading settlement windows…</span>
+          </div>
+        ) : null}
+        {list.items.length === 0 && !list.loading && list.error ? (
+          <PaginationControls
+            itemCount={0}
+            hasMore={false}
+            error={list.error}
+            onLoadMore={list.loadMore}
+            onRetry={list.retry}
+            onRefresh={list.refresh}
+          />
+        ) : null}
+        {list.items.length === 0 && !list.loading && !list.error ? (
           <EmptyState title="No settlement windows" />
         ) : (
           <table className="wp-table">
   <caption className="wp-sr-only">Settlement windows ({items.length} rows)</caption>
             <thead>
               <tr>
-                <th scope="col">Token</th>
-                <th scope="col">Period</th>
-                <th scope="col">Total</th>
-                <th scope="col">Status</th>
-                <th scope="col">Actions</th>
+                <th>Asset</th>
+                <th>Period</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((row) => (
+              {items.map((row) => {
+                const asset = assets.resolve(row.token);
+                return (
                 <tr key={row.id}>
-                  <td className="wp-mono">{row.token.slice(0, 12)}…</td>
+                  <td>
+                    <AssetSummary asset={asset} />
+                  </td>
                   <td>
                     {new Date(row.periodStart).toLocaleDateString()} –{" "}
                     {new Date(row.periodEnd).toLocaleDateString()}
                   </td>
-                  <td>{formatAmount(row.total)}</td>
+                  <td>{formatAssetAmount(row.total, asset)}</td>
                   <td>
                     <Badge tone={statusTone(row.status)}>{row.status}</Badge>
                   </td>
@@ -905,17 +986,28 @@ function SettlementsPanel({
                           <Button small onClick={() => void execute(row.id)}>
                             Execute
                           </Button>
-                        ) : null}
-                        {row.status !== "EXECUTED" ? (
-                          <Button small variant="danger" onClick={() => void cancel(row.id)}>
-                            Cancel
+                        </div>
+                        <div className="wp-row">
+                          <Button small onClick={() => void buildIntents(row.id)}>
+                            Build intents
                           </Button>
-                        ) : null}
+                          {row.status === "CLOSED" ? (
+                            <Button small onClick={() => void execute(row.id)}>
+                              Execute
+                            </Button>
+                          ) : null}
+                          {row.status !== "EXECUTED" ? (
+                            <Button small variant="danger" onClick={() => void cancel(row.id)}>
+                              Cancel
+                            </Button>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}

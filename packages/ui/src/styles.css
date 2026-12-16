@@ -348,6 +348,26 @@ a:hover {
   color: transparent;
 }
 
+.wp-pagination {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--wp-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wp-pagination-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--wp-radius-sm);
+  border: 1px solid rgba(226, 86, 106, 0.5);
+  background: rgba(226, 86, 106, 0.12);
+  font-size: 14px;
+}
+
 @media (max-width: 640px) {
   .wp-container {
     padding: 16px;
