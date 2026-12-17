@@ -146,6 +146,16 @@ the ciphertext plus `.sha256` to storage in a different account/region; keep the
 private key/passphrase offline. Set `BACKUP_RETENTION_DAYS` to prune old
 `wpay-*` artifacts. Managed Postgres PITR is still required for RPO in minutes.
 
+### Gates in the deploy workflow
+
+The `migrate` job applies nothing unless both checks pass:
+
+1. Production only: `backup.yml` succeeded on `main` in the last 24 hours. If it
+   did not, run `gh workflow run backup.yml` and deploy again.
+2. `prisma migrate status` reports an up-to-date schema or only pending
+   migrations. Drift, a failed migration or an unreachable database stops the
+   job; reconcile the history first. Do not edit an applied migration.
+
 ## 3. Images
 
 ```bash

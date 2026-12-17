@@ -121,6 +121,10 @@ hosted deployment, contract redeployment or audit that did not happen.
   trusting a supplied hash; added readiness probes, indexer dead letters,
   settlement batches and browser tests.
 
+- **2026-12-17** — Deploy migration gates. Migrations are no longer applied without a recent
+  successful production backup and a clean migration status. **Required operator
+  action:** get `backup.yml` passing before the next production deploy.
+
 ### Fixed
 
 - **2026-12-17** — Invoice numbers now use 8 random bytes (16 uppercase hex

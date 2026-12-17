@@ -78,6 +78,9 @@ jobs:
     needs: build-images
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -85,7 +88,22 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - name: Apply migrations (backup first in the platform runbook)
+      - name: Require a recent successful backup
+        if: inputs.environment == 'production'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/check-backup-freshness.mjs
+      - name: Check migration status before applying
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set +e
+          output="$(pnpm --filter @wpay/database exec prisma migrate status 2>&1)"
+          code=$?
+          set -e
+          printf '%s\n' "$output" | grep -v '^Datasource ' || true
+          printf '%s' "$output" | node scripts/check-migration-status.mjs "$code"
+      - name: Apply migrations
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: pnpm db:migrate
