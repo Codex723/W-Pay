@@ -312,7 +312,7 @@ curl -s -X POST "$API/v1/auth/register" \
 
 - **Auth:** Public
 - **Body:** none.
-- **Success:** `200` — `{ "csrfToken": "<opaque>" }`; also sets the `wpay_csrf` cookie for session restore after a reload.
+- **Success:** `200` — `{ "csrfToken": "<opaque>" }`; also sets the `wpay_csrf` cookie for session restore after a reload. A well-formed `wpay_csrf` cookie already on the request is returned unchanged, so other tabs stay valid.
 - **Errors:** none beyond global limits.
 - **SDK:** [`api.auth.csrf`](../packages/sdk/src/api.ts).
 
@@ -320,7 +320,7 @@ curl -s -X POST "$API/v1/auth/register" \
 
 - **Auth:** Public, but requires the `wpay_refresh` cookie and `x-csrf-token` header matching the `wpay_csrf` cookie.
 - **Body:** none.
-- **Success:** `200` — `AuthSession` with a rotated refresh cookie and fresh CSRF cookie.
+- **Success:** `200` — `AuthSession` with a rotated refresh cookie. The CSRF value is preserved; only signing in issues a new one.
 - **Errors:** `401 UNAUTHORIZED` (`no refresh session`, `invalid refresh token`, `refresh token expired`, `refresh token reuse detected`), `403 FORBIDDEN` (`invalid csrf token`).
 - **SDK:** [`api.auth.refresh`](../packages/sdk/src/api.ts).
 
@@ -369,7 +369,7 @@ curl -s -X POST "$API/v1/auth/register" \
 #### `POST /v1/merchants`
 
 - **Auth:** Required (JWT bearer or API key).
-- **Body:** [`CreateMerchantSchema`](../packages/types/src/index.ts) — `name` (required, 1–64 chars), `ownerAddress` (required, `StellarAddressSchema`), `settlementAddress` (required, `StellarAddressSchema`), `feeBps` (optional, integer 0–1000, default 250), `website` (optional, valid URL, max 200 chars), `description` (optional, max 500 chars).
+- **Body:** [`CreateMerchantSchema`](../packages/types/src/index.ts) — `name` (required, 1–64 chars), `ownerAddress` (required, `StellarAddressSchema`), `settlementAddress` (required, `StellarAddressSchema`), `feeBps` (optional, integer 0–1000, default 250), `website` (optional, `http` or `https` URL, max 200 chars), `description` (optional, max 500 chars).
 - **Success:** `201` — `MerchantRecord` with status `PENDING`. Non-staff callers must use their authenticated `stellarAddress` as `ownerAddress` and always receive the platform rate `feeBps: 250`; only `ADMIN`/`OPERATOR` may set `feeBps` and any owner address. `website`/`description` are optional and returned for public checkout.
 - **Errors:** `400 VALIDATION_FAILED`, `403 FORBIDDEN` (`ownerAddress must match the Stellar wallet authenticated for this account`), `409 CONFLICT` (`address already registered as a merchant`).
 - **SDK:** [`api.merchants.create`](../packages/sdk/src/api.ts).
@@ -400,7 +400,7 @@ curl -s -X POST "$API/v1/merchants" \
 #### `PATCH /v1/merchants/:id`
 
 - **Auth:** Required (JWT bearer or API key); caller must have merchant access.
-- **Body:** [`UpdateMerchantSchema`](../packages/types/src/index.ts) — all fields optional: `name` (1–64 chars), `settlementAddress` (`StellarAddressSchema`), `website` (valid URL, max 200 chars, or `null` to clear), `description` (max 500 chars, or `null` to clear). There is **no `webhookUrl` field** and `feeBps` cannot be changed here. An empty object is accepted as a no-op.
+- **Body:** [`UpdateMerchantSchema`](../packages/types/src/index.ts) — all fields optional: `name` (1–64 chars), `settlementAddress` (`StellarAddressSchema`), `website` (`http` or `https` URL, max 200 chars, or `null` to clear), `description` (max 500 chars, or `null` to clear). There is **no `webhookUrl` field** and `feeBps` cannot be changed here. An empty object is accepted as a no-op.
 - **Success:** `200` — updated `MerchantRecord`. If the merchant already has an on-chain `registryId`, changing `settlementAddress` is rejected because settlement address is contract state.
 - **Errors:** `400 VALIDATION_FAILED`, `403 FORBIDDEN` (`merchant access denied`), `404 NOT_FOUND`, `409 CONFLICT` (`settlement address is controlled on chain; use the settlement intent route`).
 - **SDK:** [`api.merchants.update`](../packages/sdk/src/api.ts).
@@ -1093,6 +1093,8 @@ curl -s "$API/v1/admin/settlements/reconciliation?token=CDLZFC3SYJYDZT7K67VZ75HP
 - **Auth:** Required; role: `OPERATOR` (`ADMIN` bypasses role checks).
 - **Query:** `limit` (optional; clamped 1–200, default 50), `action` (optional exact audit action), `entity` (optional exact entity type).
 - **Success:** `200` — `{ "items": AuditLog[], "nextCursor": null }`, newest first. Fields: `id`, `actorId`, `actorAddress`, `action`, `entity`, `entityId`, `metadata`, `ip`, `createdAt`.
+- **Request context:** rows written while serving a request carry the client `ip` (resolved under `TRUST_PROXY`) and `metadata.requestId`, matching the `x-request-id` response header. System entries have a null `ip` and no `requestId`.
+- **Auth events:** `auth.register`, `auth.login.success`, `auth.login.failure`, `auth.login.locked`, `auth.wallet.success`, `auth.wallet.failure`, `auth.refresh.reuse_detected`, `auth.logout`, `auth.logout_all`, `auth.admin_promoted`. Passwords, tokens, nonces and signatures are never recorded.
 - **Errors:** `403 FORBIDDEN`.
 - **SDK:** no typed method; use Swagger `/v1/docs`.
 

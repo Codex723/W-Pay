@@ -33,6 +33,7 @@ import { buildWalletAuthMessage } from "@wpay/shared";
 import { Prisma } from "@wpay/database";
 import { APP_CONFIG, type AppConfig } from "../config";
 import { PrismaService } from "../prisma.service";
+import { AuditService } from "../audit.service";
 import { LoginThrottle } from "../login-throttle";
 import {
   CurrentUser,
@@ -113,8 +114,19 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly audit: AuditService,
   ) {
     this.throttle = new LoginThrottle(this.config.env);
+  }
+
+  /** Never pass passwords, tokens, nonces or signatures as metadata. */
+  private securityEvent(
+    action: string,
+    user: { id: string; stellarAddress?: string | null } | null,
+    metadata?: Record<string, unknown>,
+  ): Promise<void> {
+    const actor = user ? { id: user.id, stellarAddress: user.stellarAddress ?? null } : null;
+    return this.audit.record(actor, action, "user", user?.id ?? null, metadata);
   }
 
   private async accessToken(user: SessionUser): Promise<{ accessToken: string; expiresIn: number }> {
@@ -175,6 +187,7 @@ export class AuthService {
         role: "USER",
       },
     });
+    await this.securityEvent("auth.register", user);
     return this.session(user);
   }
 
@@ -182,6 +195,9 @@ export class AuthService {
     const email = input.email.toLowerCase();
     const throttle = await this.throttle.record(email);
     if (throttle.locked) {
+      await this.securityEvent("auth.login.locked", null, {
+        retryAfter: throttle.retryAfterSeconds,
+      });
       throw new HttpException(
         {
           statusCode: 429,
@@ -197,8 +213,14 @@ export class AuthService {
     // reveal whether an email exists.
     const hash = user?.passwordHash ?? "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidin";
     const valid = await bcrypt.compare(input.password, hash);
-    if (!user || !valid) throw new UnauthorizedException("invalid email or password");
+    if (!user || !valid) {
+      await this.securityEvent("auth.login.failure", user, {
+        reason: user ? "bad_password" : "unknown_account",
+      });
+      throw new UnauthorizedException("invalid email or password");
+    }
     await this.throttle.reset(email);
+    await this.securityEvent("auth.login.success", user);
     return this.session(user);
   }
 
@@ -216,6 +238,7 @@ export class AuthService {
     if (!record) throw new UnauthorizedException("invalid refresh token");
     if (record.revokedAt) {
       await this.revokeFamily(record.familyId);
+      await this.securityEvent("auth.refresh.reuse_detected", record.user);
       throw new UnauthorizedException("refresh token reuse detected");
     }
     if (record.expiresAt.getTime() <= Date.now()) {
@@ -243,6 +266,7 @@ export class AuthService {
     });
     if (!rotated) {
       await this.revokeFamily(record.familyId);
+      await this.securityEvent("auth.refresh.reuse_detected", record.user);
       throw new UnauthorizedException("refresh token reuse detected");
     }
 
@@ -265,10 +289,12 @@ export class AuthService {
   async logout(refreshToken: string | undefined): Promise<{ revoked: true }> {
     if (refreshToken) {
       const tokenHash = hashToken(refreshToken);
-      await this.prisma.refreshToken.updateMany({
+      const record = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
+      const { count } = await this.prisma.refreshToken.updateMany({
         where: { tokenHash, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      if (record && count > 0) await this.securityEvent("auth.logout", { id: record.userId });
     }
     return { revoked: true };
   }
@@ -278,6 +304,7 @@ export class AuthService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.securityEvent("auth.logout_all", { id: userId });
     return { revoked: true };
   }
 
@@ -303,11 +330,15 @@ export class AuthService {
 
   async verifyWallet(input: WalletVerifyInput): Promise<IssuedSession> {
     const record = await this.prisma.walletNonce.findUnique({ where: { nonce: input.nonce } });
+    const rejected = async (reason: string): Promise<never> => {
+      await this.securityEvent("auth.wallet.failure", null, { reason, address: input.address });
+      throw new UnauthorizedException(reason);
+    };
     if (!record || record.address !== input.address) {
-      throw new UnauthorizedException("unknown wallet challenge");
+      return rejected("unknown wallet challenge");
     }
-    if (record.usedAt) throw new UnauthorizedException("challenge already used");
-    if (record.expiresAt.getTime() < Date.now()) throw new UnauthorizedException("challenge expired");
+    if (record.usedAt) return rejected("challenge already used");
+    if (record.expiresAt.getTime() < Date.now()) return rejected("challenge expired");
 
     const message = this.message(input.address, record.nonce, record.createdAt.toISOString());
     let valid = false;
@@ -324,7 +355,7 @@ export class AuthService {
     } catch {
       valid = false;
     }
-    if (!valid) throw new UnauthorizedException("invalid wallet signature");
+    if (!valid) return rejected("invalid wallet signature");
 
     await this.prisma.walletNonce.update({
       where: { id: record.id },
@@ -364,7 +395,9 @@ export class AuthService {
     if (this.config.adminAddresses.includes(input.address) && user.role !== "ADMIN") {
       await this.prisma.user.update({ where: { id: user.id }, data: { role: "ADMIN" } });
       user.role = "ADMIN";
+      await this.securityEvent("auth.admin_promoted", user, { source: "ADMIN_ADDRESSES" });
     }
+    await this.securityEvent("auth.wallet.success", user);
     return this.session(user);
   }
 
@@ -384,6 +417,15 @@ export class AuthController {
 
   private newCsrfToken(): string {
     return randomBytes(32).toString("base64url");
+  }
+
+  /**
+   * Tabs share the cookie but each keeps its own copy of the token, so restore
+   * and refresh keep the current value. Signing in still issues a new one.
+   */
+  private currentCsrfToken(request: Request): string {
+    const existing = readCookie(request, CSRF_COOKIE);
+    return existing && /^[A-Za-z0-9_-]{43}$/.test(existing) ? existing : this.newCsrfToken();
   }
 
   private refreshCookie(maxAgeMs: number) {
@@ -447,8 +489,11 @@ export class AuthController {
 
   @Public()
   @Get("csrf")
-  csrf(@Res({ passthrough: true }) response: Response): { csrfToken: string } {
-    const csrfToken = this.newCsrfToken();
+  csrf(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): { csrfToken: string } {
+    const csrfToken = this.currentCsrfToken(request);
     const maxAgeMs = this.config.env.JWT_REFRESH_TTL_DAYS * 86_400_000;
     response.cookie(CSRF_COOKIE, csrfToken, this.csrfCookie(maxAgeMs));
     return { csrfToken };
@@ -465,7 +510,11 @@ export class AuthController {
     const refreshToken = readCookie(request, REFRESH_COOKIE);
     if (!refreshToken) throw new UnauthorizedException("no refresh session");
     this.assertCsrf(request, csrf);
-    return this.writeSession(response, await this.auth.refresh(refreshToken), this.newCsrfToken());
+    return this.writeSession(
+      response,
+      await this.auth.refresh(refreshToken),
+      this.currentCsrfToken(request),
+    );
   }
 
   @Public()

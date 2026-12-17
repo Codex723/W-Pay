@@ -120,3 +120,10 @@ floor rounding, and the router enforces `fee <= gross`. Splitting is exact:
 Stateless API and Next.js pods behind an ingress; a single indexer replica
 (leader) with a Postgres advisory lock; managed Postgres with PITR. See
 [docs/DEPLOYMENT.md](DEPLOYMENT.md).
+
+The indexer takes a session advisory lock before each pass and keeps it for the
+life of the process. Extra instances stay healthy as followers (`role` on
+`/health`, `wpay_indexer_leader` on `/metrics`) and take over once the holder's
+session closes. Checkpoints are only written when the row has not changed since
+the pass read it. Give the indexer a direct or session-mode database connection,
+because transaction-mode poolers do not keep session locks.

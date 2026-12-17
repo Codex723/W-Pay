@@ -31,6 +31,7 @@ import {
   readPendingCheckout,
   savePendingCheckout,
 } from "../lib/checkout-recovery";
+import { safeHttpUrl } from "../lib/safe-url";
 
 function formatDate(value: string | null): string {
   if (!value) return "—";
@@ -75,6 +76,17 @@ type Phase = "idle" | "signing" | "submitting" | "confirming" | "confirmed";
 
 const POLL_BASE_MS = 2_000;
 const POLL_MAX_MS = 15_000;
+
+/** Stored values predate the scheme check, so unsafe ones stay plain text. */
+function MerchantWebsite({ url }: { url: string }): React.ReactElement {
+  const href = safeHttpUrl(url);
+  if (!href) return <span className="wp-muted">{url}</span>;
+  return (
+    <a href={href} target="_blank" rel="noreferrer noopener">
+      {url}
+    </a>
+  );
+}
 
 export default function CheckoutPage(): React.ReactElement {
   const session = useSession();
@@ -567,9 +579,7 @@ export default function CheckoutPage(): React.ReactElement {
                 <strong>{link.merchantName}</strong>
                 {link.merchantWebsite ? (
                   <div>
-                    <a href={link.merchantWebsite} target="_blank" rel="noreferrer noopener">
-                      {link.merchantWebsite}
-                    </a>
+                    <MerchantWebsite url={link.merchantWebsite} />
                   </div>
                 ) : null}
                 {link.description ? <p className="wp-muted">{link.description}</p> : null}
@@ -658,9 +668,7 @@ export default function CheckoutPage(): React.ReactElement {
                 <strong>{invoice.merchantName ?? "W-Pay merchant"}</strong>
                 {invoice.merchantWebsite ? (
                   <div>
-                    <a href={invoice.merchantWebsite} target="_blank" rel="noreferrer noopener">
-                      {invoice.merchantWebsite}
-                    </a>
+                    <MerchantWebsite url={invoice.merchantWebsite} />
                   </div>
                 ) : null}
                 {invoice.merchantDescription ? (

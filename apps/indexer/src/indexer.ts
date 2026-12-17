@@ -334,11 +334,7 @@ export class Indexer {
       lastLedger > checkpointBefore ||
       nextCursor !== (checkpoint?.cursor ?? null)
     ) {
-      await this.prisma.indexerCheckpoint.upsert({
-        where: { contractId },
-        create: { contractId, lastLedger, cursor: nextCursor },
-        update: { lastLedger, cursor: nextCursor },
-      });
+      await this.saveCheckpoint(contractId, checkpoint, { lastLedger, cursor: nextCursor });
     }
 
     if (inserted > 0 || skipped > 0) {
@@ -347,6 +343,29 @@ export class Indexer {
       );
     }
     return { fetched: events.length, inserted, skipped, applied, failed, lastLedger };
+  }
+
+  /**
+   * Writes a checkpoint only if the row is still the one this pass started
+   * from, so a slow or former leader cannot move a newer cursor backwards.
+   */
+  private async saveCheckpoint(
+    contractId: string,
+    previous: { lastLedger: number; cursor: string | null } | null,
+    next: { lastLedger: number; cursor: string | null },
+  ): Promise<void> {
+    if (!previous) {
+      await this.prisma.indexerCheckpoint.createMany({
+        data: [{ contractId, ...next }],
+        skipDuplicates: true,
+      });
+      return;
+    }
+    const { count } = await this.prisma.indexerCheckpoint.updateMany({
+      where: { contractId, lastLedger: previous.lastLedger, cursor: previous.cursor },
+      data: next,
+    });
+    if (count === 0) this.log(`${contractId}: checkpoint changed by another writer; keeping it`);
   }
 
   /**

@@ -358,9 +358,15 @@ describe.skipIf(!hasDatabase)("API against PostgreSQL", () => {
       );
       expect(rotated.status).toBe(200);
       expect(rotated.body.accessToken.length).toBeGreaterThan(20);
-      expect(rotated.body.csrfToken).not.toBe(registered.body.csrfToken);
+      // Another tab still holds this value, so refresh must not replace it.
+      expect(rotated.body.csrfToken).toBe(registered.body.csrfToken);
       expect(rotated.body).not.toHaveProperty("refreshToken");
       const rotatedCookies = cookieHeader(rotated.setCookie);
+
+      const restored = await json<{ csrfToken: string }>(harness.baseUrl, "/auth/csrf", {
+        cookie: rotatedCookies,
+      });
+      expect(restored.body.csrfToken).toBe(registered.body.csrfToken);
 
       // Presenting the old cookie again revokes the whole family, including the
       // token that was just issued.
