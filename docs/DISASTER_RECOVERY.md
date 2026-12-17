@@ -135,6 +135,45 @@ do this once:
    production database can be backed up or restored. Issue #4 tracks the
    acceptance run.
 
+## Off-site copies
+
+When the `BACKUP_S3_URI` variable is set, the backup job runs
+`scripts/backup-offsite.sh`, which uploads the encrypted dump and its checksum,
+downloads the dump again and verifies it. A failed copy fails the job, which
+opens the backup failure issue. It is skipped while the variable is unset.
+
+| Setting | Kind | Meaning |
+| --- | --- | --- |
+| `BACKUP_S3_URI` | variable | `s3://bucket/prefix` in another account or region |
+| `BACKUP_S3_REGION` | variable | Bucket region |
+| `BACKUP_S3_ENDPOINT` | variable | Only for non-AWS S3-compatible providers |
+| `BACKUP_S3_ACCESS_KEY_ID` | environment secret | Key limited to that prefix |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | environment secret | Its secret |
+
+Turn on bucket versioning and object lock, expire objects after 90 days, and do
+not grant the key delete permission.
+
+## Point-in-time recovery
+
+The daily dump cannot meet the 5 minute RPO on its own. Production Postgres must
+have the provider's continuous backup enabled with at least 7 days of retention
+(for example the history retention window on Neon, or automated backups on RDS).
+This repository cannot enable it, and it is not yet confirmed as enabled. To
+recover, restore to a new database at a timestamp just before the incident,
+point a staging API at it, check it, then switch `DATABASE_URL`. Record the
+start and end times as the measured RTO and RPO.
+
+## Backup passphrase recovery and rotation
+
+- Keep `BACKUP_GPG_PASSPHRASE` in the production environment secret and in two
+  offline places: a team password manager and a sealed copy held by a second
+  person. GitHub cannot show a secret again once saved.
+- To recover, take it from the password manager, decrypt the newest artifact
+  with `scripts/db-restore-drill.sh`, and only then reset the environment secret.
+- To rotate, store the new value offline first, update the secret, run the
+  backup workflow and confirm `verify-backup` passes. Keep the old passphrase
+  until every dump encrypted with it has expired, including off-site copies.
+
 ## Rebuild the projection
 
 If the database is lost or corrupt:
@@ -185,9 +224,9 @@ Never state that funds are safe without verifying contract balances.
 ## Gaps
 
 - No automated failover or chaos testing is configured here.
-- No PITR/WAL archiving automation. Encryption and the restore drill are
-  implemented, but scheduled off-site upload to a second region/account is an
-  operator deployment task.
+- No PITR/WAL archiving automation. Encryption, the restore drill and the
+  off-site copy step are implemented, but the bucket, its credentials and
+  provider PITR are operator deployment tasks.
 - No on-call rotation, runbook ownership or incident tooling is included.
 - The RTO/RPO values above are targets; only the local logical-restore wall time
   has been measured. The 2026-12-04 drill validated content and migration

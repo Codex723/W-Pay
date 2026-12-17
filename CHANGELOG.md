@@ -14,6 +14,10 @@ hosted deployment, contract redeployment or audit that did not happen.
 
 ### Added
 
+- **Off-site backup copy.** The backup workflow can copy the encrypted dump to
+  S3-compatible storage and verify it, and the disaster recovery guide covers
+  point-in-time recovery and passphrase recovery. **Required operator action:**
+  set `BACKUP_S3_URI` and its credentials to enable the copy.
 - **Resident background worker.** `apps/api` now has a `worker` entrypoint and
   `docker-compose.prod.yml` a matching service with `/health` and `/metrics`.
   **Required operator action:** none for serverless hosts; on Compose, deploy the
