@@ -143,12 +143,19 @@ export const WalletVerifySchema = z.object({
 });
 export type WalletVerifyInput = z.infer<typeof WalletVerifySchema>;
 
+/** Link shown on public checkout, so only web schemes are accepted. */
+const HttpUrlSchema = z
+  .string()
+  .url()
+  .max(200)
+  .refine((value) => /^https?:\/\//i.test(value), "must be an http or https URL");
+
 export const CreateMerchantSchema = z.object({
   name: z.string().min(1).max(64),
   ownerAddress: StellarAddressSchema,
   settlementAddress: StellarAddressSchema,
   feeBps: z.number().int().min(0).max(1000).default(250),
-  website: z.string().url().max(200).optional(),
+  website: HttpUrlSchema.optional(),
   description: z.string().max(500).optional(),
 });
 export type CreateMerchantInput = z.infer<typeof CreateMerchantSchema>;
@@ -156,7 +163,7 @@ export type CreateMerchantInput = z.infer<typeof CreateMerchantSchema>;
 export const UpdateMerchantSchema = z.object({
   name: z.string().min(1).max(64).optional(),
   settlementAddress: StellarAddressSchema.optional(),
-  website: z.string().url().max(200).nullable().optional(),
+  website: HttpUrlSchema.nullable().optional(),
   description: z.string().max(500).nullable().optional(),
 });
 export type UpdateMerchantInput = z.infer<typeof UpdateMerchantSchema>;

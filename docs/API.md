@@ -369,7 +369,7 @@ curl -s -X POST "$API/v1/auth/register" \
 #### `POST /v1/merchants`
 
 - **Auth:** Required (JWT bearer or API key).
-- **Body:** [`CreateMerchantSchema`](../packages/types/src/index.ts) — `name` (required, 1–64 chars), `ownerAddress` (required, `StellarAddressSchema`), `settlementAddress` (required, `StellarAddressSchema`), `feeBps` (optional, integer 0–1000, default 250), `website` (optional, valid URL, max 200 chars), `description` (optional, max 500 chars).
+- **Body:** [`CreateMerchantSchema`](../packages/types/src/index.ts) — `name` (required, 1–64 chars), `ownerAddress` (required, `StellarAddressSchema`), `settlementAddress` (required, `StellarAddressSchema`), `feeBps` (optional, integer 0–1000, default 250), `website` (optional, `http` or `https` URL, max 200 chars), `description` (optional, max 500 chars).
 - **Success:** `201` — `MerchantRecord` with status `PENDING`. Non-staff callers must use their authenticated `stellarAddress` as `ownerAddress` and always receive the platform rate `feeBps: 250`; only `ADMIN`/`OPERATOR` may set `feeBps` and any owner address. `website`/`description` are optional and returned for public checkout.
 - **Errors:** `400 VALIDATION_FAILED`, `403 FORBIDDEN` (`ownerAddress must match the Stellar wallet authenticated for this account`), `409 CONFLICT` (`address already registered as a merchant`).
 - **SDK:** [`api.merchants.create`](../packages/sdk/src/api.ts).
@@ -400,7 +400,7 @@ curl -s -X POST "$API/v1/merchants" \
 #### `PATCH /v1/merchants/:id`
 
 - **Auth:** Required (JWT bearer or API key); caller must have merchant access.
-- **Body:** [`UpdateMerchantSchema`](../packages/types/src/index.ts) — all fields optional: `name` (1–64 chars), `settlementAddress` (`StellarAddressSchema`), `website` (valid URL, max 200 chars, or `null` to clear), `description` (max 500 chars, or `null` to clear). There is **no `webhookUrl` field** and `feeBps` cannot be changed here. An empty object is accepted as a no-op.
+- **Body:** [`UpdateMerchantSchema`](../packages/types/src/index.ts) — all fields optional: `name` (1–64 chars), `settlementAddress` (`StellarAddressSchema`), `website` (`http` or `https` URL, max 200 chars, or `null` to clear), `description` (max 500 chars, or `null` to clear). There is **no `webhookUrl` field** and `feeBps` cannot be changed here. An empty object is accepted as a no-op.
 - **Success:** `200` — updated `MerchantRecord`. If the merchant already has an on-chain `registryId`, changing `settlementAddress` is rejected because settlement address is contract state.
 - **Errors:** `400 VALIDATION_FAILED`, `403 FORBIDDEN` (`merchant access denied`), `404 NOT_FOUND`, `409 CONFLICT` (`settlement address is controlled on chain; use the settlement intent route`).
 - **SDK:** [`api.merchants.update`](../packages/sdk/src/api.ts).
