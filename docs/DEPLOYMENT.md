@@ -178,6 +178,24 @@ outside the Compose network. The `migrate` service must exit 0 before the API
 and indexer start. Back up `postgres-data` and keep `.env.production` out of
 version control.
 
+### Background worker
+
+`node dist/worker.js` (the `worker` service in `docker-compose.prod.yml`) runs
+webhook delivery, invoice expiry, an indexer pass and settlement automation in a
+loop, without depending on requests or a schedule.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WORKER_INTERVAL_MS` | `15000` | Pause between passes |
+| `WORKER_PORT` | `4200` | Port for `/health` and `/metrics` |
+
+`/health` returns `503` when no pass has completed for five minutes (or three
+intervals, if longer). On `SIGTERM` the worker finishes the pass in flight and
+exits, so give it a generous stop timeout. Set `WEBHOOK_WORKER=off` on the API
+when the worker is deployed. Where the worker runs, the maintenance endpoint is
+only a catch-up and can be left unscheduled. Serverless-only deployments still
+need the schedule. Helm and Kubernetes manifests do not include the worker yet.
+
 ## 4. Kubernetes
 
 ```bash
@@ -194,6 +212,13 @@ helm upgrade --install wpay helm/wpay -n wpay \
 `k8s/` contains plain manifests if Helm is not used; they are equivalent.
 
 ## 5. Post-deploy verification
+
+The deploy workflow runs `node scripts/smoke-deploy.mjs`, which requires
+readiness (`200` with `ready: true`), `/v1/assets` to answer `200`, and the
+settlement automation route to refuse anonymous callers with `401` or `403`. A
+`404` means an older build is still serving. Run it by hand against any origin
+with `node scripts/smoke-deploy.mjs https://api.example.com`. It does not yet
+check a build identifier or the frontends.
 
 ```bash
 curl https://api.example.com/v1/health

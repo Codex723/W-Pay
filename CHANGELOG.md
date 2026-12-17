@@ -14,6 +14,14 @@ hosted deployment, contract redeployment or audit that did not happen.
 
 ### Added
 
+- **Off-site backup copy.** The backup workflow can copy the encrypted dump to
+  S3-compatible storage and verify it, and the disaster recovery guide covers
+  point-in-time recovery and passphrase recovery. **Required operator action:**
+  set `BACKUP_S3_URI` and its credentials to enable the copy.
+- **Resident background worker.** `apps/api` now has a `worker` entrypoint and
+  `docker-compose.prod.yml` a matching service with `/health` and `/metrics`.
+  **Required operator action:** none for serverless hosts; on Compose, deploy the
+  new `worker` service (the API's in-process webhook timer is now off there).
 - **2026-12-04** — Payment links and a verified Stellar asset registry
   (`53c5f19`). Added the `PaymentLink` model and `POST`/`GET`/`PATCH`
   `/v1/payment-links` routes plus public lookup and atomic redemption
@@ -80,6 +88,12 @@ hosted deployment, contract redeployment or audit that did not happen.
 
 ### Changed
 
+- **Deploy smoke test.** The deploy workflow now fails on an API that is not
+  ready or is missing current routes, instead of only checking `/v1/health`.
+- **Maintenance workflow configuration.** The scheduled catch-up no longer has a
+  hardcoded API host and no longer succeeds when unconfigured. It retries network
+  and 5xx failures. **Required operator action:** set the `MAINTENANCE_API_URL`
+  (or `API_PUBLIC_URL`) repository variable and the `CRON_SECRET` secret.
 - **2026-12-04** — Deployment script now fails closed when an existing recorded
   contract runs a different WASM hash, instead of skipping it. Redeploying a
   changed contract requires a new `DEPLOYMENTS_FILE` record and updated

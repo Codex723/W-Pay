@@ -129,4 +129,6 @@ jobs:
             --set config.WEB_PUBLIC_URL=${{ vars.WEB_PUBLIC_URL }} \
             --wait --timeout 10m
       - name: Smoke test
-        run: curl --fail --retry 10 --retry-delay 6 "${{ vars.API_PUBLIC_URL }}/v1/health"
+        env:
+          API_PUBLIC_URL: ${{ vars.API_PUBLIC_URL }}
+        run: node scripts/smoke-deploy.mjs

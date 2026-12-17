@@ -10,6 +10,10 @@ name: Maintenance catch-up
 #   gh workflow run maintenance.yml
 #
 # The endpoint is disabled unless CRON_SECRET matches the project value.
+#
+# Required configuration (a run fails, rather than skipping, without it):
+#   secret   CRON_SECRET
+#   variable MAINTENANCE_API_URL (falls back to API_PUBLIC_URL), https only
 
 on:
   schedule:
@@ -26,23 +30,39 @@ jobs:
   catch-up:
     name: Drain webhooks and index contracts
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Call the maintenance endpoint
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          API_URL: https://wpay-api-six.vercel.app
+          API_URL: ${{ vars.MAINTENANCE_API_URL || vars.API_PUBLIC_URL }}
         run: |
+          set -euo pipefail
           if [ -z "$CRON_SECRET" ]; then
-            echo "::warning::CRON_SECRET repository secret is not configured; skipping catch-up"
-            exit 0
-          fi
-          body="$RUNNER_TEMP/maintenance.json"
-          status=$(curl -sS --max-time 120 -o "$body" -w '%{http_code}' \
-            -H "Authorization: Bearer $CRON_SECRET" \
-            "$API_URL/v1/internal/maintenance")
-          cat "$body"; echo
-          if [ "$status" != "200" ]; then
-            echo "::error::maintenance endpoint returned HTTP $status"
+            echo "::error::CRON_SECRET repository secret is not configured; no catch-up work ran"
             exit 1
           fi
+          case "$API_URL" in
+            https://*) ;;
+            *)
+              echo "::error::set the MAINTENANCE_API_URL repository variable to the https origin of the API"
+              exit 1
+              ;;
+          esac
+          body="$RUNNER_TEMP/maintenance.json"
+          for attempt in 1 2 3; do
+            rm -f "$body"
+            status=$(curl -sS --max-time 120 -o "$body" -w '%{http_code}' \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              "${API_URL%/}/v1/internal/maintenance") || status=000
+            if [ -s "$body" ]; then head -c 2000 "$body"; echo; fi
+            if [ "$status" = "200" ]; then exit 0; fi
+            # Only network failures and 5xx are worth retrying; 4xx needs a human.
+            case "$status" in
+              000 | 5??) ;;
+              *) break ;;
+            esac
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          echo "::error::maintenance endpoint returned HTTP $status"
+          exit 1

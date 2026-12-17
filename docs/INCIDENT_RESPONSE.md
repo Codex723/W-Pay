@@ -108,6 +108,17 @@ reconcile. Off-chain merchant/user records not on chain require the backup.
 4. If funds moved to a wrong destination, legal/ops handling depends on the
    destination; there is no admin seizure path by design.
 
+### 4.8 Maintenance catch-up failing
+
+While this workflow fails, webhooks, invoice expiry, indexing and settlement
+are not being caught up.
+
+1. A configuration error means `CRON_SECRET` or `MAINTENANCE_API_URL` is unset
+   or not https. Set it and run `gh workflow run maintenance.yml`.
+2. HTTP 401 means the secret does not match the API's `CRON_SECRET`; 404 means
+   the API has no secret configured or is an old build.
+3. HTTP 502 `MAINTENANCE_DEGRADED` names the failing step in the response body.
+
 ## 5. Communications
 
 - SEV-1/2: acknowledge publicly within 30 minutes if payment confirmation is
