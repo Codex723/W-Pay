@@ -29,7 +29,7 @@ describe("invoice deep links", () => {
     const malformed = readInvoiceDeepLink("?invoice=hello");
     expect(malformed.number).toBeNull();
     expect(malformed.error).toContain("not valid");
-    expect(malformed.error).toContain("INV-202612-ABC123");
+    expect(malformed.error).toContain("INV-202612-ABC1234567890DEF");
   });
 
   it("validates and normalizes lookup form values", () => {
@@ -39,6 +39,15 @@ describe("invoice deep links", () => {
     expect(lookupValidationError("")).toBe("Enter an invoice number.");
     expect(lookupValidationError("123")).toContain("valid invoice number");
     expect(lookupValidationError("INV-202612-A1B2C3")).toBeNull();
+  });
+
+  it("accepts and normalizes the 16-hex invoice number format", () => {
+    expect(isValidInvoiceNumber("inv-202612-a1b2c3d4e5f60718")).toBe(true);
+    expect(normalizeInvoiceNumber(" inv-202612-a1b2c3d4e5f60718 ")).toBe(
+      "INV-202612-A1B2C3D4E5F60718",
+    );
+    expect(lookupValidationError("INV-202612-A1B2C3D4E5F60718")).toBeNull();
+    expect(isValidInvoiceNumber("INV-202612-A1B2C3D4E5F6")).toBe(false);
   });
 });
 

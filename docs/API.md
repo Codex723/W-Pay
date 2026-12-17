@@ -522,7 +522,7 @@ curl -s -X POST "$API/v1/payments" \
 
 - **Auth:** Required (JWT bearer or API key); caller must have merchant access.
 - **Body:** [`CreateInvoiceSchema`](../packages/types/src/index.ts) — `merchantId` (required, min 1), `token` (required, `StellarAddressSchema`), `amount` (required, `PositiveAmountSchema`), `memo` (optional, max 64), `dueAt` (required, date, must be in the future relative to server time), `customerEmail` (optional, valid email max 320).
-- **Success:** `201` — `InvoiceRecord` in `OPEN` status with a generated `INV-YYYYMM-<6 hex uppercase>` number.
+- **Success:** `201` — `InvoiceRecord` in `OPEN` status with a generated `INV-YYYYMM-<16 hex uppercase>` number (8 random bytes). Collisions on the unique number are retried a bounded number of times; legacy 6-hex numbers remain valid for lookup.
 - **Errors:** `400 VALIDATION_FAILED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT` (`dueAt must be in the future`).
 - **SDK:** [`api.invoices.create`](../packages/sdk/src/api.ts).
 

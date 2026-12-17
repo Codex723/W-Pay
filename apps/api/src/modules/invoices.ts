@@ -79,10 +79,33 @@ export function toInvoiceRecord(row: InvoiceRow): InvoiceRecord {
   };
 }
 
+/** Bounded attempts when a generated invoice number collides with an existing row. */
+export const INVOICE_NUMBER_ATTEMPTS = 5;
+
+/**
+ * True for a Prisma P2002 raised by the `Invoice.number` unique constraint.
+ * Other unique conflicts (for example a payment link slug) must not be
+ * mistaken for an invoice-number collision. A bare P2002 without meta counts as
+ * a number conflict because invoice creation only writes generated unique values.
+ */
+export function isInvoiceNumberConflict(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; meta?: { target?: unknown } };
+  if (candidate.code !== "P2002") return false;
+  const target = candidate.meta?.target;
+  if (target === undefined) return true;
+  if (Array.isArray(target)) {
+    return target.some((field) => String(field).toLowerCase().includes("number"));
+  }
+  return String(target).toLowerCase().includes("number");
+}
+
 export function invoiceNumber(): string {
   const now = new Date();
   const period = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-  return `INV-${period}-${randomBytes(3).toString("hex").toUpperCase()}`;
+  // 8 random bytes (64 bits) make monthly collisions negligible while keeping
+  // the uppercase INV-YYYYMM-<hex> customer format and lookup normalization.
+  return `INV-${period}-${randomBytes(8).toString("hex").toUpperCase()}`;
 }
 
 @Injectable()
@@ -101,18 +124,26 @@ export class InvoicesService {
     if (input.dueAt.getTime() <= Date.now()) {
       throw new ConflictException("dueAt must be in the future");
     }
-    const row = await this.prisma.invoice.create({
-      data: {
-        number: invoiceNumber(),
-        merchantId: merchant.id,
-        token: input.token,
-        amount: BigInt(input.amount),
-        memo: input.memo ?? null,
-        dueAt: input.dueAt,
-        customerEmail: input.customerEmail ?? null,
-        status: "OPEN",
-      },
-    });
+    let row: InvoiceRow | null = null;
+    for (let attempt = 0; attempt < INVOICE_NUMBER_ATTEMPTS && !row; attempt += 1) {
+      try {
+        row = await this.prisma.invoice.create({
+          data: {
+            number: invoiceNumber(),
+            merchantId: merchant.id,
+            token: input.token,
+            amount: BigInt(input.amount),
+            memo: input.memo ?? null,
+            dueAt: input.dueAt,
+            customerEmail: input.customerEmail ?? null,
+            status: "OPEN",
+          },
+        });
+      } catch (error) {
+        if (!isInvoiceNumberConflict(error)) throw error;
+      }
+    }
+    if (!row) throw new ConflictException("could not allocate a unique invoice number; retry");
     await this.audit.record(user, "invoice.created", "Invoice", row.id, { number: row.number });
     return toInvoiceRecord(row);
   }

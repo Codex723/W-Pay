@@ -118,6 +118,11 @@ hosted deployment, contract redeployment or audit that did not happen.
 
 ### Fixed
 
+- **2026-12-17** — Invoice numbers now use 8 random bytes (16 uppercase hex
+  characters) instead of 3, and direct invoice creation and payment-link
+  redemption retry bounded times on `Invoice.number` unique conflicts instead
+  of failing with a 500. Legacy 6-hex invoice numbers remain valid for validation
+  and lookup.
 - **2026-12-04** — Restored the missing Prisma `migration_lock.toml`, corrected
   stale migration/test/deployment counts in repository docs, and added money
   helper invariant tests (`1de479f`).
