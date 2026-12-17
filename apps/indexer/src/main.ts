@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { networkConfig, parseServerEnv } from "@wpay/config";
 import { prisma } from "@wpay/database";
 import { Indexer } from "./indexer";
+import { LeaderLock } from "./leader";
 
 /**
  * Long-running indexer with a tiny health endpoint.
@@ -25,6 +26,8 @@ async function main(): Promise<void> {
     batchSize: Number(process.env.INDEXER_BATCH_SIZE ?? 100),
   });
 
+  const lock = new LeaderLock(process.env.DATABASE_URL ?? "");
+  let leader = false;
   let lastRun = new Date();
   let lastError: string | null = null;
   let lastFailures = 0;
@@ -40,6 +43,7 @@ async function main(): Promise<void> {
       response.end(
         JSON.stringify({
           status: lastError || lastFailures > 0 ? "degraded" : "ok",
+          role: leader ? "leader" : "follower",
           lastRun: lastRun.toISOString(),
           lastError,
           unresolvedFailures: lastFailures,
@@ -57,7 +61,8 @@ async function main(): Promise<void> {
       response.setHeader("content-type", "text/plain; version=0.0.4");
       response.end(
         `# TYPE wpay_indexer_last_run_timestamp_seconds gauge\nwpay_indexer_last_run_timestamp_seconds ${Math.floor(lastRun.getTime() / 1000)}\n` +
-          `# TYPE wpay_indexer_unresolved_failures gauge\nwpay_indexer_unresolved_failures ${lastFailures}\n`,
+          `# TYPE wpay_indexer_unresolved_failures gauge\nwpay_indexer_unresolved_failures ${lastFailures}\n` +
+          `# TYPE wpay_indexer_leader gauge\nwpay_indexer_leader ${leader ? 1 : 0}\n`,
       );
       return;
     }
@@ -71,6 +76,18 @@ async function main(): Promise<void> {
     if (running) return;
     running = true;
     try {
+      const held = await lock.acquire().catch((error) => {
+        leader = false;
+        throw error;
+      });
+      if (held !== leader) {
+        console.log(`[indexer] ${held ? "acquired leadership" : "following another leader"}`);
+      }
+      leader = held;
+      if (!leader) {
+        lastError = null;
+        return;
+      }
       const results = await indexer.runOnce();
       const inserted = results.reduce((sum, result) => sum + result.inserted, 0);
       const applied = results.reduce((sum, result) => sum + result.applied, 0);
@@ -93,6 +110,7 @@ async function main(): Promise<void> {
   const timer = setInterval(() => void tick(), intervalMs);
   const shutdown = async () => {
     clearInterval(timer);
+    await lock.release();
     await prisma.$disconnect();
     process.exit(0);
   };
