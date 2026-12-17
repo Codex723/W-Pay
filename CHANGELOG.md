@@ -152,6 +152,9 @@ hosted deployment, contract redeployment or audit that did not happen.
 
 ### Security
 
+- **2026-12-17** — Hardened web and indexer pods. The Helm chart now runs them as a non-root
+  user with no added privileges, adds liveness and readiness probes and reads
+  their resources from values.
 - **2026-12-16** — Updated `serde_json` from `1.0.154` to `1.0.157` in the
   contracts lockfile (`da4bfff`), added `CODEOWNERS` (`303b677`) and added a
   `pull_request_target` PR safety check that inspects changed files and flags
