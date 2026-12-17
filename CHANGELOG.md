@@ -145,6 +145,17 @@ hosted deployment, contract redeployment or audit that did not happen.
 
 ### Fixed
 
+- **Escrow participant access.** Recorded payer, payee and arbiter wallets can
+  now list and view their escrows and request only the action intents their
+  role, the escrow state and `releaseAt` permit, mirroring EscrowManager.
+  Merchant-owner, scoped-API-key and staff oversight is preserved, staff can
+  still request a resolve intent for the recorded arbiter to sign, and
+  `EscrowRecord` now carries `viewerRoles` and `allowedActions`.
+  **Breaking change:** escrow action endpoints no longer fall back to the
+  stored payer address; the authenticated wallet must hold a permitted
+  recorded role (staff resolve excepted). **Required operator action:** none;
+  no migration or contract change.
+
 - **2026-12-17** — Invoice numbers now use 8 random bytes (16 uppercase hex
   characters) instead of 3, and direct invoice creation and payment-link
   redemption retry bounded times on `Invoice.number` unique conflicts instead
