@@ -86,6 +86,15 @@ hosted deployment, contract redeployment or audit that did not happen.
   16 contracts were deployed to Stellar Testnet and recorded in
   `deployments/testnet.json`.
 
+- **2026-12-17** — Monitoring stack for Compose. Prometheus and Alertmanager can be added to
+  the production stack, and CI checks the alert rules. **Required operator
+  action:** provide the receiver URL in the file named by
+  `ALERT_WEBHOOK_URL_FILE`; the placeholder URL is gone.
+
+- **2026-12-17** — Dashboard images and Helm support. The release workflow builds and signs
+  the merchant and admin dashboards, and the chart can deploy them. **Required
+  operator action:** none unless you enable them in Helm values.
+
 ### Changed
 
 - **Deploy smoke test.** The deploy workflow now fails on an API that is not
@@ -130,6 +139,10 @@ hosted deployment, contract redeployment or audit that did not happen.
   trusting a supplied hash; added readiness probes, indexer dead letters,
   settlement batches and browser tests.
 
+- **2026-12-17** — Deploy migration gates. Migrations are no longer applied without a recent
+  successful production backup and a clean migration status. **Required operator
+  action:** get `backup.yml` passing before the next production deploy.
+
 ### Fixed
 
 - **2026-12-17** — Invoice numbers now use 8 random bytes (16 uppercase hex
@@ -157,6 +170,9 @@ hosted deployment, contract redeployment or audit that did not happen.
 
 ### Security
 
+- **2026-12-17** — Hardened web and indexer pods. The Helm chart now runs them as a non-root
+  user with no added privileges, adds liveness and readiness probes and reads
+  their resources from values.
 - **2026-12-16** — Updated `serde_json` from `1.0.154` to `1.0.157` in the
   contracts lockfile (`da4bfff`), added `CODEOWNERS` (`303b677`) and added a
   `pull_request_target` PR safety check that inspects changed files and flags

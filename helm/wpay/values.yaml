@@ -13,10 +13,39 @@ api:
 indexer:
   replicas: 1
   port: 4100
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 250m, memory: 256Mi }
+  readinessProbe: { initialDelaySeconds: 5, periodSeconds: 10, failureThreshold: 3 }
+  livenessProbe: { initialDelaySeconds: 30, periodSeconds: 20, failureThreshold: 3 }
 
 web:
   replicas: 2
   port: 3000
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+  readinessProbe: { initialDelaySeconds: 5, periodSeconds: 10, failureThreshold: 3 }
+  livenessProbe: { initialDelaySeconds: 30, periodSeconds: 20, failureThreshold: 3 }
+
+# Off by default so an upgrade does not add workloads or hosts by itself.
+dashboards:
+  merchant-dashboard:
+    enabled: false
+    replicas: 1
+    port: 3000
+    host: merchant.wpay.example
+    resources:
+      requests: { cpu: 50m, memory: 192Mi }
+      limits: { cpu: 500m, memory: 512Mi }
+  admin-dashboard:
+    enabled: false
+    replicas: 1
+    port: 3000
+    host: admin.wpay.example
+    resources:
+      requests: { cpu: 50m, memory: 192Mi }
+      limits: { cpu: 500m, memory: 512Mi }
 
 config:
   STELLAR_NETWORK: testnet

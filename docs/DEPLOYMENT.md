@@ -146,6 +146,16 @@ the ciphertext plus `.sha256` to storage in a different account/region; keep the
 private key/passphrase offline. Set `BACKUP_RETENTION_DAYS` to prune old
 `wpay-*` artifacts. Managed Postgres PITR is still required for RPO in minutes.
 
+### Gates in the deploy workflow
+
+The `migrate` job applies nothing unless both checks pass:
+
+1. Production only: `backup.yml` succeeded on `main` in the last 24 hours. If it
+   did not, run `gh workflow run backup.yml` and deploy again.
+2. `prisma migrate status` reports an up-to-date schema or only pending
+   migrations. Drift, a failed migration or an unreachable database stops the
+   job; reconcile the history first. Do not edit an applied migration.
+
 ## 3. Images
 
 ```bash
@@ -210,6 +220,24 @@ helm upgrade --install wpay helm/wpay -n wpay \
 ```
 
 `k8s/` contains plain manifests if Helm is not used; they are equivalent.
+
+### Merchant and admin dashboards on Kubernetes
+
+The deploy workflow builds, signs and verifies `wpay-merchant-dashboard` and
+`wpay-admin-dashboard` next to the other images. The chart leaves them off; to
+deploy one, set `enabled: true` and its `host` under `dashboards` in
+`helm/wpay/values.yaml`, which the workflow deploys from:
+
+```yaml
+dashboards:
+  merchant-dashboard:
+    enabled: true
+    host: merchant.example.com
+```
+
+`NEXT_PUBLIC_API_URL` is compiled in from the `API_PUBLIC_URL` variable when the
+image is built, and the dashboard origin must be listed in `CORS_ORIGINS`. The
+raw `k8s/` manifests do not include the dashboards.
 
 ## 5. Post-deploy verification
 
@@ -281,6 +309,23 @@ backoff with `POST /v1/admin/settlements/:id/retry` (ADMIN). Check
 Then exercise one real payment on testnet end to end, with a small amount, and
 confirm the indexer writes the settled payment. Only after that should mainnet
 be considered, and only with real funds you can afford to lose.
+
+## 5a. Monitoring
+
+`monitoring/docker-compose.monitoring.yml` adds Prometheus and Alertmanager to
+the single-host Compose stack. Put the receiver's webhook URL in a file outside
+the repository that the container user can read, then start both stacks:
+
+```bash
+ALERT_WEBHOOK_URL_FILE=/etc/wpay/alert-webhook-url \
+  docker compose --env-file .env.production \
+  -f docker-compose.prod.yml -f monitoring/docker-compose.monitoring.yml up -d
+```
+
+On Kubernetes or a managed service, load `monitoring/alerts.yml` as it is and
+mount the receiver URL at `/run/secrets/alert_webhook_url`. CI runs
+`promtool check rules` and `amtool check-config`. A test alert and an RPC outage
+drill have not been performed.
 
 ## 5b. Frontends
 

@@ -14,7 +14,7 @@ route:
 
 receivers:
   - name: platform-oncall
-    # Replace with the team's real integration. No credentials are committed.
+    # The receiver URL is a secret, so it is read from a mounted file.
     webhook_configs:
-      - url: "https://alerts.example.invalid/wpay"
+      - url_file: /run/secrets/alert_webhook_url
         send_resolved: true
