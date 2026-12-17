@@ -14,6 +14,10 @@ hosted deployment, contract redeployment or audit that did not happen.
 
 ### Added
 
+- **Resident background worker.** `apps/api` now has a `worker` entrypoint and
+  `docker-compose.prod.yml` a matching service with `/health` and `/metrics`.
+  **Required operator action:** none for serverless hosts; on Compose, deploy the
+  new `worker` service (the API's in-process webhook timer is now off there).
 - **2026-12-04** — Payment links and a verified Stellar asset registry
   (`53c5f19`). Added the `PaymentLink` model and `POST`/`GET`/`PATCH`
   `/v1/payment-links` routes plus public lookup and atomic redemption
