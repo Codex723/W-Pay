@@ -80,6 +80,10 @@ hosted deployment, contract redeployment or audit that did not happen.
 
 ### Changed
 
+- **Maintenance workflow configuration.** The scheduled catch-up no longer has a
+  hardcoded API host and no longer succeeds when unconfigured. It retries network
+  and 5xx failures. **Required operator action:** set the `MAINTENANCE_API_URL`
+  (or `API_PUBLIC_URL`) repository variable and the `CRON_SECRET` secret.
 - **2026-12-04** — Deployment script now fails closed when an existing recorded
   contract runs a different WASM hash, instead of skipping it. Redeploying a
   changed contract requires a new `DEPLOYMENTS_FILE` record and updated
