@@ -88,6 +88,8 @@ hosted deployment, contract redeployment or audit that did not happen.
 
 ### Changed
 
+- **Deploy smoke test.** The deploy workflow now fails on an API that is not
+  ready or is missing current routes, instead of only checking `/v1/health`.
 - **Maintenance workflow configuration.** The scheduled catch-up no longer has a
   hardcoded API host and no longer succeeds when unconfigured. It retries network
   and 5xx failures. **Required operator action:** set the `MAINTENANCE_API_URL`

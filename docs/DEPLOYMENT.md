@@ -213,6 +213,13 @@ helm upgrade --install wpay helm/wpay -n wpay \
 
 ## 5. Post-deploy verification
 
+The deploy workflow runs `node scripts/smoke-deploy.mjs`, which requires
+readiness (`200` with `ready: true`), `/v1/assets` to answer `200`, and the
+settlement automation route to refuse anonymous callers with `401` or `403`. A
+`404` means an older build is still serving. Run it by hand against any origin
+with `node scripts/smoke-deploy.mjs https://api.example.com`. It does not yet
+check a build identifier or the frontends.
+
 ```bash
 curl https://api.example.com/v1/health
 curl https://api.example.com/v1/health/ready
