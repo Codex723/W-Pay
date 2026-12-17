@@ -135,9 +135,9 @@ test("signs in as a seeded merchant and creates an invoice and payment link", as
   await page.getByLabel("Memo").fill("E2E 68 invoice memo");
   await page.getByRole("button", { name: "Create invoice", exact: true }).click();
 
-  const invoiceAlert = page.getByText(/Invoice INV-\d{6}-[A-F0-9]{6} created\./);
+  const invoiceAlert = page.getByText(/Invoice INV-\d{6}-[A-F0-9]{16} created\./);
   await expect(invoiceAlert).toBeVisible();
-  const invoiceNumber = /INV-\d{6}-[A-F0-9]{6}/.exec(
+  const invoiceNumber = /INV-\d{6}-[A-F0-9]{16}/.exec(
     (await invoiceAlert.textContent()) ?? "",
   )?.[0];
   expect(invoiceNumber).toBeTruthy();

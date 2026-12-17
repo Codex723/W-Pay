@@ -178,7 +178,7 @@ describe("PaymentLinksService.redeem", () => {
   it("issues an invoice and increments the use counter atomically", async () => {
     const { service, prisma, invoices, audit } = build();
     const invoice = await service.redeem("pay-abc123");
-    expect(invoice.number).toMatch(/^INV-\d{6}-[0-9A-F]{6}$/);
+    expect(invoice.number).toMatch(/^INV-\d{6}-[0-9A-F]{16}$/);
     expect(prisma.$transaction).toHaveBeenCalledOnce();
     expect(prisma.paymentLink.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -194,6 +194,33 @@ describe("PaymentLinksService.redeem", () => {
       "pl_1",
       { invoiceNumber: invoice.number },
     );
+  });
+
+  it("retries redemption with a fresh number when the generated invoice number collides", async () => {
+    const { service, prisma, updateMany, invoices, audit } = build();
+    (prisma.invoice.create as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
+      code: "P2002",
+      meta: { target: ["number"] },
+    });
+    const invoice = await service.redeem("pay-abc123");
+    expect(invoice.number).toMatch(/^INV-\d{6}-[0-9A-F]{16}$/);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(updateMany).toHaveBeenCalledTimes(2);
+    expect(invoices.publicInvoice).toHaveBeenCalledWith(invoice.number);
+    expect(audit.record).toHaveBeenCalledOnce();
+  });
+
+  it("returns a clean conflict after bounded invoice-number retries during redemption", async () => {
+    const { service, prisma, audit } = build();
+    (prisma.invoice.create as ReturnType<typeof vi.fn>).mockRejectedValue({
+      code: "P2002",
+      meta: { target: ["number"] },
+    });
+    await expect(service.redeem("pay-abc123")).rejects.toThrow(
+      /could not allocate a unique invoice number/,
+    );
+    expect(prisma.$transaction).toHaveBeenCalledTimes(5);
+    expect(audit.record).not.toHaveBeenCalled();
   });
 
   it("refuses to redeem when the conditional claim loses the race", async () => {

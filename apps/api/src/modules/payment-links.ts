@@ -37,7 +37,13 @@ import {
   requireMerchantAccess,
   type AuthUser,
 } from "../common";
-import { InvoicesModule, InvoicesService, invoiceNumber } from "./invoices";
+import {
+  INVOICE_NUMBER_ATTEMPTS,
+  InvoicesModule,
+  InvoicesService,
+  invoiceNumber,
+  isInvoiceNumberConflict,
+} from "./invoices";
 
 /** A redeemed link issues an invoice valid for this long when the link has no expiry. */
 const LINK_INVOICE_TTL_HOURS = 24;
@@ -257,32 +263,42 @@ export class PaymentLinksService {
     const dueAt =
       row.expiresAt ?? new Date(now.getTime() + LINK_INVOICE_TTL_HOURS * 60 * 60 * 1000);
 
-    const invoice = await this.prisma.$transaction(async (tx) => {
-      const claim = await tx.paymentLink.updateMany({
-        where: {
-          id: row.id,
-          active: true,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-          ...(row.maxUses !== null ? { uses: { lt: row.maxUses } } : {}),
-        },
-        data: { uses: { increment: 1 } },
-      });
-      if (claim.count === 0) {
-        throw new ConflictException("payment link is no longer accepting payments");
+    let invoice: { number: string } | null = null;
+    for (let attempt = 0; attempt < INVOICE_NUMBER_ATTEMPTS && !invoice; attempt += 1) {
+      try {
+        invoice = await this.prisma.$transaction(async (tx) => {
+          const claim = await tx.paymentLink.updateMany({
+            where: {
+              id: row.id,
+              active: true,
+              OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+              ...(row.maxUses !== null ? { uses: { lt: row.maxUses } } : {}),
+            },
+            data: { uses: { increment: 1 } },
+          });
+          if (claim.count === 0) {
+            throw new ConflictException("payment link is no longer accepting payments");
+          }
+          return tx.invoice.create({
+            data: {
+              number: invoiceNumber(),
+              merchantId: row.merchantId,
+              token: row.token,
+              amount: row.amount,
+              memo: row.memo,
+              dueAt,
+              status: "OPEN",
+              paymentLinkId: row.id,
+            },
+          });
+        });
+      } catch (error) {
+        // A collision rolls the whole transaction back, including the uses
+        // increment, so the retry claims the use counter again exactly once.
+        if (!isInvoiceNumberConflict(error)) throw error;
       }
-      return tx.invoice.create({
-        data: {
-          number: invoiceNumber(),
-          merchantId: row.merchantId,
-          token: row.token,
-          amount: row.amount,
-          memo: row.memo,
-          dueAt,
-          status: "OPEN",
-          paymentLinkId: row.id,
-        },
-      });
-    });
+    }
+    if (!invoice) throw new ConflictException("could not allocate a unique invoice number; retry");
     await this.audit.record(null, "payment_link.redeemed", "PaymentLink", row.id, {
       invoiceNumber: invoice.number,
     });

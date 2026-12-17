@@ -53,7 +53,7 @@ export default function LandingPage(): React.ReactElement {
           <div className="landing-preview-amount">125.0000000 XLM</div>
           <div className="landing-preview-row">
             <span className="wp-muted">Invoice</span>
-            <span className="wp-mono">INV-202611-8F2A1C</span>
+            <span className="wp-mono">INV-202611-8F2A1C4D5E607B19</span>
           </div>
           <div className="landing-preview-row">
             <span className="wp-muted">Platform fee</span>

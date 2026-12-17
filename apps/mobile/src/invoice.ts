@@ -1,4 +1,6 @@
-export const INVOICE_NUMBER_PATTERN = /^INV-\d{6}-[A-F0-9]{6}$/;
+// New invoices use a 16-hex suffix (64 random bits); 6-hex numbers issued
+// before the change stay valid so existing invoices can still be looked up.
+export const INVOICE_NUMBER_PATTERN = /^INV-\d{6}-(?:[A-F0-9]{6}|[A-F0-9]{16})$/;
 
 export function normalizeInvoiceNumber(value: string): string {
   return value.trim().toUpperCase();
@@ -24,7 +26,7 @@ export function readInvoiceDeepLink(search: string): DeepLinkResult {
   if (!isValidInvoiceNumber(number)) {
     return {
       number: null,
-      error: "That invoice link is not valid. Invoice numbers look like INV-202612-ABC123.",
+      error: "That invoice link is not valid. Invoice numbers look like INV-202612-ABC1234567890DEF.",
     };
   }
   return { number, error: null };
@@ -35,7 +37,7 @@ export function lookupValidationError(value: string): string | null {
   const number = normalizeInvoiceNumber(value);
   if (!number) return "Enter an invoice number.";
   if (!isValidInvoiceNumber(number)) {
-    return "Enter a valid invoice number, for example INV-202612-ABC123.";
+    return "Enter a valid invoice number, for example INV-202612-ABC1234567890DEF.";
   }
   return null;
 }

@@ -454,7 +454,7 @@ export function writes(data) {
   );
   const invoiceOk = check(invoiceRes, {
     "create invoice is 201": (r) => r.status === 201 || r.status === 200,
-    "created invoice has a number": (r) => /^INV-\d{6}-[A-F0-9]{6}$/.test(String(r.json("number"))),
+    "created invoice has a number": (r) => /^INV-\d{6}-[A-F0-9]{16}$/.test(String(r.json("number"))),
   });
 
   const slug = `load-${data.run}-w${index}`;

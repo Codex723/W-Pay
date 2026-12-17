@@ -546,7 +546,7 @@ export default function CheckoutPage(): React.ReactElement {
 
       <Card>
         <form onSubmit={lookup} className="wp-stack">
-          <Field label="Invoice number" hint="Example: INV-202611-A1B2C3">
+          <Field label="Invoice number" hint="Example: INV-202611-A1B2C3D4E5F60718">
             <Input value={number} onChange={setNumber} placeholder="INV-…" required />
           </Field>
           <Button type="submit" loading={busy && !invoice}>
