@@ -312,7 +312,7 @@ curl -s -X POST "$API/v1/auth/register" \
 
 - **Auth:** Public
 - **Body:** none.
-- **Success:** `200` — `{ "csrfToken": "<opaque>" }`; also sets the `wpay_csrf` cookie for session restore after a reload.
+- **Success:** `200` — `{ "csrfToken": "<opaque>" }`; also sets the `wpay_csrf` cookie for session restore after a reload. A well-formed `wpay_csrf` cookie already on the request is returned unchanged, so other tabs stay valid.
 - **Errors:** none beyond global limits.
 - **SDK:** [`api.auth.csrf`](../packages/sdk/src/api.ts).
 
@@ -320,7 +320,7 @@ curl -s -X POST "$API/v1/auth/register" \
 
 - **Auth:** Public, but requires the `wpay_refresh` cookie and `x-csrf-token` header matching the `wpay_csrf` cookie.
 - **Body:** none.
-- **Success:** `200` — `AuthSession` with a rotated refresh cookie and fresh CSRF cookie.
+- **Success:** `200` — `AuthSession` with a rotated refresh cookie. The CSRF value is preserved; only signing in issues a new one.
 - **Errors:** `401 UNAUTHORIZED` (`no refresh session`, `invalid refresh token`, `refresh token expired`, `refresh token reuse detected`), `403 FORBIDDEN` (`invalid csrf token`).
 - **SDK:** [`api.auth.refresh`](../packages/sdk/src/api.ts).
 

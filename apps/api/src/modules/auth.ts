@@ -419,6 +419,15 @@ export class AuthController {
     return randomBytes(32).toString("base64url");
   }
 
+  /**
+   * Tabs share the cookie but each keeps its own copy of the token, so restore
+   * and refresh keep the current value. Signing in still issues a new one.
+   */
+  private currentCsrfToken(request: Request): string {
+    const existing = readCookie(request, CSRF_COOKIE);
+    return existing && /^[A-Za-z0-9_-]{43}$/.test(existing) ? existing : this.newCsrfToken();
+  }
+
   private refreshCookie(maxAgeMs: number) {
     return {
       httpOnly: true,
@@ -480,8 +489,11 @@ export class AuthController {
 
   @Public()
   @Get("csrf")
-  csrf(@Res({ passthrough: true }) response: Response): { csrfToken: string } {
-    const csrfToken = this.newCsrfToken();
+  csrf(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): { csrfToken: string } {
+    const csrfToken = this.currentCsrfToken(request);
     const maxAgeMs = this.config.env.JWT_REFRESH_TTL_DAYS * 86_400_000;
     response.cookie(CSRF_COOKIE, csrfToken, this.csrfCookie(maxAgeMs));
     return { csrfToken };
@@ -498,7 +510,11 @@ export class AuthController {
     const refreshToken = readCookie(request, REFRESH_COOKIE);
     if (!refreshToken) throw new UnauthorizedException("no refresh session");
     this.assertCsrf(request, csrf);
-    return this.writeSession(response, await this.auth.refresh(refreshToken), this.newCsrfToken());
+    return this.writeSession(
+      response,
+      await this.auth.refresh(refreshToken),
+      this.currentCsrfToken(request),
+    );
   }
 
   @Public()
