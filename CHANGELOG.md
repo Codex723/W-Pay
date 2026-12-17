@@ -78,6 +78,11 @@ hosted deployment, contract redeployment or audit that did not happen.
   16 contracts were deployed to Stellar Testnet and recorded in
   `deployments/testnet.json`.
 
+- **2026-12-17** — Monitoring stack for Compose. Prometheus and Alertmanager can be added to
+  the production stack, and CI checks the alert rules. **Required operator
+  action:** provide the receiver URL in the file named by
+  `ALERT_WEBHOOK_URL_FILE`; the placeholder URL is gone.
+
 ### Changed
 
 - **2026-12-04** — Deployment script now fails closed when an existing recorded

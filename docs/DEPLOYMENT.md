@@ -257,6 +257,23 @@ Then exercise one real payment on testnet end to end, with a small amount, and
 confirm the indexer writes the settled payment. Only after that should mainnet
 be considered, and only with real funds you can afford to lose.
 
+## 5a. Monitoring
+
+`monitoring/docker-compose.monitoring.yml` adds Prometheus and Alertmanager to
+the single-host Compose stack. Put the receiver's webhook URL in a file outside
+the repository that the container user can read, then start both stacks:
+
+```bash
+ALERT_WEBHOOK_URL_FILE=/etc/wpay/alert-webhook-url \
+  docker compose --env-file .env.production \
+  -f docker-compose.prod.yml -f monitoring/docker-compose.monitoring.yml up -d
+```
+
+On Kubernetes or a managed service, load `monitoring/alerts.yml` as it is and
+mount the receiver URL at `/run/secrets/alert_webhook_url`. CI runs
+`promtool check rules` and `amtool check-config`. A test alert and an RPC outage
+drill have not been performed.
+
 ## 5b. Frontends
 
 Point each Vercel project at the API and list every origin in `CORS_ORIGINS`.
