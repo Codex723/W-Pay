@@ -28,6 +28,7 @@ import {
   createRedisClient,
   type RateLimitStore,
 } from "./rate-limit.store";
+import { requestContext } from "./request-context";
 
 /* ------------------------------------------------------------------ */
 /* Request user                                                        */
@@ -257,7 +258,7 @@ export class RequestLogger implements NestMiddleware {
   use(request: Request, response: Response, next: NextFunction): void {
     const id = request.header("x-request-id") ?? randomBytes(8).toString("hex");
     response.setHeader("x-request-id", id);
-    next();
+    requestContext.run({ ip: request.ip ?? null, requestId: id.slice(0, 128) }, () => next());
   }
 }
 

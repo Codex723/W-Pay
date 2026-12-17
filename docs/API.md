@@ -1093,6 +1093,8 @@ curl -s "$API/v1/admin/settlements/reconciliation?token=CDLZFC3SYJYDZT7K67VZ75HP
 - **Auth:** Required; role: `OPERATOR` (`ADMIN` bypasses role checks).
 - **Query:** `limit` (optional; clamped 1–200, default 50), `action` (optional exact audit action), `entity` (optional exact entity type).
 - **Success:** `200` — `{ "items": AuditLog[], "nextCursor": null }`, newest first. Fields: `id`, `actorId`, `actorAddress`, `action`, `entity`, `entityId`, `metadata`, `ip`, `createdAt`.
+- **Request context:** rows written while serving a request carry the client `ip` (resolved under `TRUST_PROXY`) and `metadata.requestId`, matching the `x-request-id` response header. System entries have a null `ip` and no `requestId`.
+- **Auth events:** `auth.register`, `auth.login.success`, `auth.login.failure`, `auth.login.locked`, `auth.wallet.success`, `auth.wallet.failure`, `auth.refresh.reuse_detected`, `auth.logout`, `auth.logout_all`, `auth.admin_promoted`. Passwords, tokens, nonces and signatures are never recorded.
 - **Errors:** `403 FORBIDDEN`.
 - **SDK:** no typed method; use Swagger `/v1/docs`.
 
