@@ -8,7 +8,14 @@ metadata:
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   tls:
-    - hosts: [{{ .Values.ingress.apiHost }}, {{ .Values.ingress.webHost }}]
+    - hosts:
+        - {{ .Values.ingress.apiHost }}
+        - {{ .Values.ingress.webHost }}
+        {{- range $name, $app := .Values.dashboards }}
+        {{- if $app.enabled }}
+        - {{ $app.host }}
+        {{- end }}
+        {{- end }}
       secretName: {{ include "wpay.name" . }}-tls
   rules:
     - host: {{ .Values.ingress.apiHost }}
@@ -29,4 +36,17 @@ spec:
               service:
                 name: {{ include "wpay.name" . }}-web
                 port: { number: 80 }
+    {{- range $name, $app := .Values.dashboards }}
+    {{- if $app.enabled }}
+    - host: {{ $app.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "wpay.name" $ }}-{{ $name }}
+                port: { number: 80 }
+    {{- end }}
+    {{- end }}
 {{- end }}

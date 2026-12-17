@@ -83,6 +83,10 @@ hosted deployment, contract redeployment or audit that did not happen.
   action:** provide the receiver URL in the file named by
   `ALERT_WEBHOOK_URL_FILE`; the placeholder URL is gone.
 
+- **2026-12-17** — Dashboard images and Helm support. The release workflow builds and signs
+  the merchant and admin dashboards, and the chart can deploy them. **Required
+  operator action:** none unless you enable them in Helm values.
+
 ### Changed
 
 - **2026-12-04** — Deployment script now fails closed when an existing recorded

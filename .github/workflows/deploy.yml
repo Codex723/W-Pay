@@ -68,11 +68,39 @@ jobs:
           tags: ghcr.io/${{ github.repository_owner }}/wpay-web:${{ inputs.image_tag }}
           provenance: true
           sbom: true
+      - name: Build and push merchant dashboard
+        id: merchant
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/docker/next.Dockerfile
+          build-args: |
+            APP=merchant-dashboard
+            NEXT_PUBLIC_API_URL=${{ vars.API_PUBLIC_URL }}
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/wpay-merchant-dashboard:${{ inputs.image_tag }}
+          provenance: true
+          sbom: true
+      - name: Build and push admin dashboard
+        id: admin
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/docker/next.Dockerfile
+          build-args: |
+            APP=admin-dashboard
+            NEXT_PUBLIC_API_URL=${{ vars.API_PUBLIC_URL }}
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/wpay-admin-dashboard:${{ inputs.image_tag }}
+          provenance: true
+          sbom: true
       - name: Sign published images (keyless OIDC)
         run: |
           cosign sign --yes "ghcr.io/${{ github.repository_owner }}/wpay-api@${{ steps.api.outputs.digest }}"
           cosign sign --yes "ghcr.io/${{ github.repository_owner }}/wpay-indexer@${{ steps.indexer.outputs.digest }}"
           cosign sign --yes "ghcr.io/${{ github.repository_owner }}/wpay-web@${{ steps.web.outputs.digest }}"
+          cosign sign --yes "ghcr.io/${{ github.repository_owner }}/wpay-merchant-dashboard@${{ steps.merchant.outputs.digest }}"
+          cosign sign --yes "ghcr.io/${{ github.repository_owner }}/wpay-admin-dashboard@${{ steps.admin.outputs.digest }}"
 
   migrate:
     needs: build-images
@@ -128,7 +156,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          for name in api indexer web; do
+          for name in api indexer web merchant-dashboard admin-dashboard; do
             cosign verify \
               --certificate-identity-regexp "https://github.com/${REPOSITORY}/.github/workflows/deploy.yml@.*" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \

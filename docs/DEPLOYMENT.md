@@ -203,6 +203,24 @@ helm upgrade --install wpay helm/wpay -n wpay \
 
 `k8s/` contains plain manifests if Helm is not used; they are equivalent.
 
+### Merchant and admin dashboards on Kubernetes
+
+The deploy workflow builds, signs and verifies `wpay-merchant-dashboard` and
+`wpay-admin-dashboard` next to the other images. The chart leaves them off; to
+deploy one, set `enabled: true` and its `host` under `dashboards` in
+`helm/wpay/values.yaml`, which the workflow deploys from:
+
+```yaml
+dashboards:
+  merchant-dashboard:
+    enabled: true
+    host: merchant.example.com
+```
+
+`NEXT_PUBLIC_API_URL` is compiled in from the `API_PUBLIC_URL` variable when the
+image is built, and the dashboard origin must be listed in `CORS_ORIGINS`. The
+raw `k8s/` manifests do not include the dashboards.
+
 ## 5. Post-deploy verification
 
 ```bash

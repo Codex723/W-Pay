@@ -1,0 +1,50 @@
+{{- range $name, $app := .Values.dashboards }}
+{{- if $app.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "wpay.name" $ }}-{{ $name }}
+  labels: {{- include "wpay.labels" $ | nindent 4 }}
+spec:
+  replicas: {{ $app.replicas }}
+  selector:
+    matchLabels:
+      app: {{ include "wpay.name" $ }}-{{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "wpay.name" $ }}-{{ $name }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: {{ $name }}
+          image: "{{ $.Values.image.registry }}/wpay-{{ $name }}:{{ $.Values.image.tag }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports: [{ containerPort: {{ $app.port }} }]
+          env:
+            - name: NEXT_PUBLIC_API_URL
+              value: {{ $.Values.config.API_PUBLIC_URL | quote }}
+          readinessProbe:
+            httpGet: { path: /, port: {{ $app.port }} }
+          livenessProbe:
+            httpGet: { path: /, port: {{ $app.port }} }
+            initialDelaySeconds: 30
+          resources: {{- toYaml $app.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wpay.name" $ }}-{{ $name }}
+  labels: {{- include "wpay.labels" $ | nindent 4 }}
+spec:
+  selector:
+    app: {{ include "wpay.name" $ }}-{{ $name }}
+  ports: [{ port: 80, targetPort: {{ $app.port }} }]
+{{- end }}
+{{- end }}
